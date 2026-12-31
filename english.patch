@@ -659,7 +659,7 @@ index c8f5895..9971616 100644
  
      /**
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt b/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
-index 04c4e75..6088f69 100644
+index 04c4e75..24f20a3 100644
 --- a/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
 @@ -175,7 +175,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
@@ -685,12 +685,13 @@ index 04c4e75..6088f69 100644
                  TimelineBar(
                      dur = dur,
                      reqStart = plan.requestedStart,
-@@ -237,13 +238,15 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -237,13 +238,16 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      onDragPoint = { isStart, t -> onDragPoint(isStart, t) },
                      onSeek = { t -> seekReq = (t * 1000).toLong() },
                  )
 +                }
 +                PartsCard(entry, plan.requestedStart, plan.requestedEnd)
++                SceneMap(entry, dur, playheadSec) { seekReq = (it * 1000).toLong() }
                  if (settings.mode == TrimMode.HEAD_TAIL) {
                      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                          SecondsStepperField(
@@ -702,7 +703,7 @@ index 04c4e75..6088f69 100644
                              isError = (Formats.parseSeconds(headText) ?: -1.0) < 0,
                              modifier = Modifier.weight(1f),
                          )
-@@ -251,7 +254,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -251,7 +255,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              value = tailText,
                              onValueChange = { tailText = it },
                              onStep = { d -> tailText = stepSeconds(Formats.parseSeconds(tailText), d) },
@@ -711,7 +712,7 @@ index 04c4e75..6088f69 100644
                              isError = (Formats.parseSeconds(tailText) ?: -1.0) < 0,
                              modifier = Modifier.weight(1f),
                          )
-@@ -262,7 +265,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -262,7 +266,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              value = startText,
                              // 分:秒口径同样取整：滤掉小数点，保留 -1/冒号语法
                              onValueChange = { startText = it.filter { c -> c != '.' } },
@@ -720,7 +721,7 @@ index 04c4e75..6088f69 100644
                              singleLine = true,
                              isError = Formats.parseTime(startText) == null || start >= end,
                              modifier = Modifier.weight(1f),
-@@ -270,7 +273,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -270,7 +274,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                          OutlinedTextField(
                              value = endText,
                              onValueChange = { endText = it.filter { c -> c != '.' } },
@@ -729,7 +730,7 @@ index 04c4e75..6088f69 100644
                              singleLine = true,
                              isError = Formats.parseTime(endText) == null || start >= end,
                              modifier = Modifier.weight(1f),
-@@ -298,48 +301,18 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -298,48 +302,18 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      }
                      val dS = plan.actualStart - plan.requestedStart
                      val dE = plan.actualEnd - plan.requestedEnd
@@ -782,7 +783,7 @@ index 04c4e75..6088f69 100644
                                  }
                              },
                              style = MaterialTheme.typography.labelSmall,
-@@ -348,7 +321,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -348,7 +322,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      }
                  } else {
                      Text(
@@ -791,7 +792,7 @@ index 04c4e75..6088f69 100644
                          style = MaterialTheme.typography.bodySmall,
                          color = MaterialTheme.colorScheme.error,
                      )
-@@ -357,8 +330,8 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -357,8 +331,8 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
  
              // ---------- 轨道 ----------
              SectionCard(
@@ -802,7 +803,7 @@ index 04c4e75..6088f69 100644
              ) {
                  entry.probe.streams.forEach { s ->
                      val kept = s.index !in dropped
-@@ -404,20 +377,20 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -404,20 +378,20 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              // 第二行：标题/比特率/采样率等扩展属性（有则展示，无则不占行）
                              val extras = buildList {
                                  // 源文件里被标 default 的轨（未手动选默认时的跟随对象）
@@ -829,7 +830,7 @@ index 04c4e75..6088f69 100644
                                  }
                              }
                              if (extras.isNotEmpty()) {
-@@ -429,7 +402,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -429,7 +403,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              }
                              if (s.isCover) {
                                  Text(
@@ -838,7 +839,7 @@ index 04c4e75..6088f69 100644
                                      style = MaterialTheme.typography.labelSmall,
                                      color = BlExt.textSecondary,
                                  )
-@@ -462,7 +435,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -462,7 +436,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                                      },
                                  )
                                  Text(
@@ -847,7 +848,7 @@ index 04c4e75..6088f69 100644
                                      style = MaterialTheme.typography.labelSmall,
                                      color = if (isDefault) MaterialTheme.colorScheme.secondary else BlExt.textSecondary,
                                  )
-@@ -472,7 +445,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -472,7 +446,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                  }
                  if (dropped.isNotEmpty()) {
                      Text(
@@ -856,7 +857,7 @@ index 04c4e75..6088f69 100644
                          style = MaterialTheme.typography.labelSmall,
                          color = MaterialTheme.colorScheme.error,
                      )
-@@ -515,12 +488,12 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -515,12 +489,12 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      },
                      enabled = plan.ok && (settings.mode == TrimMode.HEAD_TAIL || intervalValid),
                      modifier = Modifier.weight(1f),
@@ -871,7 +872,7 @@ index 04c4e75..6088f69 100644
                  }
              }
              // 目录模式下：把本片的剪辑参数（含丢弃轨道）应用到全部视频
-@@ -544,9 +517,9 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -544,9 +518,9 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      },
                      modifier = Modifier.fillMaxWidth(),
                      enabled = plan.ok && (settings.mode == TrimMode.HEAD_TAIL || intervalValid),
@@ -883,7 +884,7 @@ index 04c4e75..6088f69 100644
                      style = MaterialTheme.typography.labelSmall,
                      color = BlExt.textSecondary,
                  )
-@@ -593,8 +566,8 @@ private fun SecondsStepperField(
+@@ -593,8 +567,8 @@ private fun SecondsStepperField(
                  Modifier.width(28.dp),
                  horizontalAlignment = Alignment.CenterHorizontally,
              ) {
@@ -894,7 +895,7 @@ index 04c4e75..6088f69 100644
              }
          },
          modifier = modifier,
-@@ -805,7 +778,7 @@ fun TimelineBar(
+@@ -805,7 +779,7 @@ fun TimelineBar(
                      paint.color = android.graphics.Color.WHITE
                      paint.isFakeBoldText = true
                      drawContext.canvas.nativeCanvas.drawText(
@@ -903,7 +904,7 @@ index 04c4e75..6088f69 100644
                          (rs + re) / 2f, cy, paint,
                      )
                      paint.isFakeBoldText = false
-@@ -850,7 +823,7 @@ fun TimelineBar(
+@@ -850,7 +824,7 @@ fun TimelineBar(
                  color = BlExt.textPrimary,
              )
              Text(
@@ -912,7 +913,7 @@ index 04c4e75..6088f69 100644
                  style = MaterialTheme.typography.labelSmall,
                  color = BlExt.textSecondary,
              )
-@@ -874,7 +847,7 @@ private fun ThumbPendingPlaceholder(label: String, modifier: Modifier = Modifier
+@@ -874,7 +848,7 @@ private fun ThumbPendingPlaceholder(label: String, modifier: Modifier = Modifier
                  .background(BlSurfaceVariant),
              contentAlignment = Alignment.Center,
          ) {
@@ -1431,10 +1432,10 @@ index 6a6de43..ae5a83d 100644
          )
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/PartsCard.kt b/app/src/main/java/com/xixka/losslesstrim/ui/PartsCard.kt
 new file mode 100644
-index 0000000..fdd6732
+index 0000000..192f618
 --- /dev/null
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/PartsCard.kt
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,113 @@
 +package com.xixka.losslesstrim.ui
 +
 +import android.content.ContentValues
@@ -1445,6 +1446,9 @@ index 0000000..fdd6732
 +import androidx.compose.foundation.layout.Arrangement
 +import androidx.compose.foundation.layout.Column
 +import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.ui.Modifier
 +import androidx.compose.material3.Button
 +import androidx.compose.material3.Text
 +import androidx.compose.material3.TextButton
@@ -1473,6 +1477,14 @@ index 0000000..fdd6732
 +    var busy by remember(entry.docUri) { mutableStateOf(false) }
 +
 +    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
++        // Its own box, so short clips show their length too
++        androidx.compose.material3.Card(Modifier.fillMaxWidth()) {
++            Text(
++                "Clip length (A to B): ${Formats.clock((end - start).coerceAtLeast(0.0))}",
++                modifier = Modifier.padding(16.dp),
++                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
++            )
++        }
 +        Button(enabled = !busy && end > start, onClick = { parts = parts + (start to end) }) {
 +            Text("Add this part to list")
 +        }
@@ -1706,6 +1718,101 @@ index b77986c..9855b46 100644
                  }
              },
              style = MaterialTheme.typography.labelSmall,
+diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/SceneMap.kt b/app/src/main/java/com/xixka/losslesstrim/ui/SceneMap.kt
+new file mode 100644
+index 0000000..a2168b1
+--- /dev/null
++++ b/app/src/main/java/com/xixka/losslesstrim/ui/SceneMap.kt
+@@ -0,0 +1,89 @@
++package com.xixka.losslesstrim.ui
++
++import android.graphics.Bitmap
++import android.media.MediaMetadataRetriever
++import androidx.compose.foundation.Image
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.*
++import androidx.compose.material3.Button
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.unit.dp
++import com.xixka.losslesstrim.data.VideoEntry
++import com.xixka.losslesstrim.util.Formats
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.ensureActive
++import kotlinx.coroutines.withContext
++
++/** Up to 30 small pictures, made one at a time. Tap one to jump there. */
++@Composable
++fun SceneMap(entry: VideoEntry, duration: Double, playhead: Double, onJump: (Double) -> Unit) {
++    val context = LocalContext.current
++    // null = hidden. Otherwise (first second, seconds between pictures)
++    var view by remember(entry.docUri) { mutableStateOf<Pair<Double, Double>?>(null) }
++    var pictures by remember(entry.docUri) { mutableStateOf(listOf<Pair<Double, Bitmap?>>()) }
++
++    LaunchedEffect(view) {
++        pictures = emptyList()
++        val (from, step) = view ?: return@LaunchedEffect
++        withContext(Dispatchers.IO) {
++            val retriever = MediaMetadataRetriever()
++            try {
++                retriever.setDataSource(context, entry.docUri)
++                var t = from
++                var count = 0
++                while (count < 30 && t < duration) {
++                    ensureActive()
++                    val full = retriever.getFrameAtTime(
++                        (t * 1_000_000).toLong(), MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
++                    )
++                    val small = full?.let { Bitmap.createScaledBitmap(it, 240, 240 * it.height / it.width, true) }
++                    if (full != null && full !== small) full.recycle()
++                    val item = t to small
++                    withContext(Dispatchers.Main) { pictures = pictures + item }
++                    t += step
++                    count++
++                }
++            } catch (e: kotlinx.coroutines.CancellationException) {
++                throw e
++            } catch (_: Exception) {
++            } finally {
++                retriever.release()
++            }
++        }
++    }
++
++    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
++        Button(onClick = { view = if (view == null) 0.0 to maxOf(10.0, duration / 30) else null }) {
++            Text(if (view == null) "Show Scene map" else "Hide Scene map")
++        }
++        if (view != null) {
++            Row {
++                TextButton(onClick = { view = 0.0 to maxOf(10.0, duration / 30) }) { Text("Whole video") }
++                TextButton(onClick = { view = (playhead - 150).coerceAtLeast(0.0) to 10.0 }) {
++                    Text("Near playhead")
++                }
++            }
++            Text("Loaded ${pictures.size} pictures. Tap one to jump there.")
++            pictures.chunked(3).forEach { row ->
++                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
++                    row.forEach { (time, bitmap) ->
++                        Column(Modifier.weight(1f).clickable { onJump(time) }) {
++                            if (bitmap != null) {
++                                Image(bitmap.asImageBitmap(), null, Modifier.fillMaxWidth())
++                            } else {
++                                Text("No picture")
++                            }
++                            Text(Formats.clock(time))
++                        }
++                    }
++                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
++                }
++            }
++        }
++    }
++}
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/SettingsScreen.kt b/app/src/main/java/com/xixka/losslesstrim/ui/SettingsScreen.kt
 index 57cf5a7..6c02f45 100644
 --- a/app/src/main/java/com/xixka/losslesstrim/ui/SettingsScreen.kt
