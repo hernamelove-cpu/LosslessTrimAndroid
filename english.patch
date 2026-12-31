@@ -42,7 +42,7 @@ index c16b166..e300b57 100644
      val isSingleFile: Boolean get() = folderUri == null
      val baseName: String get() = name.substringBeforeLast('.', name)
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt b/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
-index 04c4e75..f797d57 100644
+index 04c4e75..e37e56f 100644
 --- a/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
 @@ -175,7 +175,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
@@ -63,7 +63,14 @@ index 04c4e75..f797d57 100644
                          style = MaterialTheme.typography.bodySmall,
                          color = BlExt.textSecondary,
                      )
-@@ -243,7 +243,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -237,13 +237,14 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                     onDragPoint = { isStart, t -> onDragPoint(isStart, t) },
+                     onSeek = { t -> seekReq = (t * 1000).toLong() },
+                 )
++                PartsCard(entry, plan.requestedStart, plan.requestedEnd)
+                 if (settings.mode == TrimMode.HEAD_TAIL) {
+                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                         SecondsStepperField(
                              value = headText,
                              onValueChange = { headText = it },
                              onStep = { d -> headText = stepSeconds(Formats.parseSeconds(headText), d) },
@@ -72,7 +79,7 @@ index 04c4e75..f797d57 100644
                              isError = (Formats.parseSeconds(headText) ?: -1.0) < 0,
                              modifier = Modifier.weight(1f),
                          )
-@@ -251,7 +251,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -251,7 +252,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              value = tailText,
                              onValueChange = { tailText = it },
                              onStep = { d -> tailText = stepSeconds(Formats.parseSeconds(tailText), d) },
@@ -81,7 +88,7 @@ index 04c4e75..f797d57 100644
                              isError = (Formats.parseSeconds(tailText) ?: -1.0) < 0,
                              modifier = Modifier.weight(1f),
                          )
-@@ -262,7 +262,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -262,7 +263,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              value = startText,
                              // 分:秒口径同样取整：滤掉小数点，保留 -1/冒号语法
                              onValueChange = { startText = it.filter { c -> c != '.' } },
@@ -90,7 +97,7 @@ index 04c4e75..f797d57 100644
                              singleLine = true,
                              isError = Formats.parseTime(startText) == null || start >= end,
                              modifier = Modifier.weight(1f),
-@@ -270,7 +270,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -270,7 +271,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                          OutlinedTextField(
                              value = endText,
                              onValueChange = { endText = it.filter { c -> c != '.' } },
@@ -99,7 +106,7 @@ index 04c4e75..f797d57 100644
                              singleLine = true,
                              isError = Formats.parseTime(endText) == null || start >= end,
                              modifier = Modifier.weight(1f),
-@@ -305,15 +305,15 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -305,15 +306,15 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                          // 3) 避免与 ffprobe 全量扫描并发抢 IO/CPU。
                          // 探测失败（空列表）也算"结束"，此时按未对齐切点只抽一次。
                          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -118,7 +125,7 @@ index 04c4e75..f797d57 100644
                                  timeLabel = "${Formats.clockMs(plan.actualStart)}(${if (dS >= 0) "+" else ""}${String.format(Locale.US, "%.1f", dS)}s)",
                                  identity = entry.sizeBytes.toString(),
                                  modifier = Modifier.weight(1f),
-@@ -322,7 +322,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -322,7 +323,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              FramePreview(
                                  uri = entry.docUri,
                                  tSec = endFrameSec,
@@ -127,7 +134,7 @@ index 04c4e75..f797d57 100644
                                  timeLabel = "${Formats.clockMs(plan.actualEnd)}(${if (dE >= 0) "+" else ""}${String.format(Locale.US, "%.1f", dE)}s)",
                                  identity = entry.sizeBytes.toString(),
                                  modifier = Modifier.weight(1f),
-@@ -336,10 +336,10 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -336,10 +337,10 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      if ((keyframes != null && kfs.isEmpty()) || plan.truncated) {
                          Text(
                              buildString {
@@ -140,7 +147,7 @@ index 04c4e75..f797d57 100644
                                  }
                              },
                              style = MaterialTheme.typography.labelSmall,
-@@ -348,7 +348,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -348,7 +349,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      }
                  } else {
                      Text(
@@ -149,7 +156,7 @@ index 04c4e75..f797d57 100644
                          style = MaterialTheme.typography.bodySmall,
                          color = MaterialTheme.colorScheme.error,
                      )
-@@ -357,8 +357,8 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -357,8 +358,8 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
  
              // ---------- 轨道 ----------
              SectionCard(
@@ -160,7 +167,7 @@ index 04c4e75..f797d57 100644
              ) {
                  entry.probe.streams.forEach { s ->
                      val kept = s.index !in dropped
-@@ -404,20 +404,20 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -404,20 +405,20 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              // 第二行：标题/比特率/采样率等扩展属性（有则展示，无则不占行）
                              val extras = buildList {
                                  // 源文件里被标 default 的轨（未手动选默认时的跟随对象）
@@ -187,7 +194,7 @@ index 04c4e75..f797d57 100644
                                  }
                              }
                              if (extras.isNotEmpty()) {
-@@ -429,7 +429,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -429,7 +430,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              }
                              if (s.isCover) {
                                  Text(
@@ -196,7 +203,7 @@ index 04c4e75..f797d57 100644
                                      style = MaterialTheme.typography.labelSmall,
                                      color = BlExt.textSecondary,
                                  )
-@@ -462,7 +462,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -462,7 +463,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                                      },
                                  )
                                  Text(
@@ -205,7 +212,7 @@ index 04c4e75..f797d57 100644
                                      style = MaterialTheme.typography.labelSmall,
                                      color = if (isDefault) MaterialTheme.colorScheme.secondary else BlExt.textSecondary,
                                  )
-@@ -472,7 +472,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -472,7 +473,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                  }
                  if (dropped.isNotEmpty()) {
                      Text(
@@ -214,7 +221,7 @@ index 04c4e75..f797d57 100644
                          style = MaterialTheme.typography.labelSmall,
                          color = MaterialTheme.colorScheme.error,
                      )
-@@ -515,12 +515,12 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -515,12 +516,12 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      },
                      enabled = plan.ok && (settings.mode == TrimMode.HEAD_TAIL || intervalValid),
                      modifier = Modifier.weight(1f),
@@ -229,7 +236,7 @@ index 04c4e75..f797d57 100644
                  }
              }
              // 目录模式下：把本片的剪辑参数（含丢弃轨道）应用到全部视频
-@@ -544,9 +544,9 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -544,9 +545,9 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      },
                      modifier = Modifier.fillMaxWidth(),
                      enabled = plan.ok && (settings.mode == TrimMode.HEAD_TAIL || intervalValid),
@@ -241,7 +248,7 @@ index 04c4e75..f797d57 100644
                      style = MaterialTheme.typography.labelSmall,
                      color = BlExt.textSecondary,
                  )
-@@ -593,8 +593,8 @@ private fun SecondsStepperField(
+@@ -593,8 +594,8 @@ private fun SecondsStepperField(
                  Modifier.width(28.dp),
                  horizontalAlignment = Alignment.CenterHorizontally,
              ) {
@@ -252,7 +259,7 @@ index 04c4e75..f797d57 100644
              }
          },
          modifier = modifier,
-@@ -805,7 +805,7 @@ fun TimelineBar(
+@@ -805,7 +806,7 @@ fun TimelineBar(
                      paint.color = android.graphics.Color.WHITE
                      paint.isFakeBoldText = true
                      drawContext.canvas.nativeCanvas.drawText(
@@ -261,7 +268,7 @@ index 04c4e75..f797d57 100644
                          (rs + re) / 2f, cy, paint,
                      )
                      paint.isFakeBoldText = false
-@@ -850,7 +850,7 @@ fun TimelineBar(
+@@ -850,7 +851,7 @@ fun TimelineBar(
                  color = BlExt.textPrimary,
              )
              Text(
@@ -270,7 +277,7 @@ index 04c4e75..f797d57 100644
                  style = MaterialTheme.typography.labelSmall,
                  color = BlExt.textSecondary,
              )
-@@ -874,7 +874,7 @@ private fun ThumbPendingPlaceholder(label: String, modifier: Modifier = Modifier
+@@ -874,7 +875,7 @@ private fun ThumbPendingPlaceholder(label: String, modifier: Modifier = Modifier
                  .background(BlSurfaceVariant),
              contentAlignment = Alignment.Center,
          ) {
@@ -661,6 +668,114 @@ index 6a6de43..ae5a83d 100644
                  }
              },
          )
+diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/PartsCard.kt b/app/src/main/java/com/xixka/losslesstrim/ui/PartsCard.kt
+new file mode 100644
+index 0000000..fdd6732
+--- /dev/null
++++ b/app/src/main/java/com/xixka/losslesstrim/ui/PartsCard.kt
+@@ -0,0 +1,102 @@
++package com.xixka.losslesstrim.ui
++
++import android.content.ContentValues
++import android.content.Context
++import android.os.Build
++import android.os.Environment
++import android.provider.MediaStore
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.material3.Button
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.*
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.unit.dp
++import com.antonkarpenko.ffmpegkit.FFmpegKit
++import com.antonkarpenko.ffmpegkit.FFmpegKitConfig
++import com.antonkarpenko.ffmpegkit.ReturnCode
++import com.xixka.losslesstrim.data.VideoEntry
++import com.xixka.losslesstrim.util.Formats
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import java.io.File
++import java.util.Locale
++
++/** Collects several parts of one video and saves each as its own file, without re-encoding. */
++@Composable
++fun PartsCard(entry: VideoEntry, start: Double, end: Double) {
++    val context = LocalContext.current
++    val scope = rememberCoroutineScope()
++    var parts by remember(entry.docUri) { mutableStateOf(listOf<Pair<Double, Double>>()) }
++    var status by remember(entry.docUri) { mutableStateOf("") }
++    var busy by remember(entry.docUri) { mutableStateOf(false) }
++
++    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
++        Button(enabled = !busy && end > start, onClick = { parts = parts + (start to end) }) {
++            Text("Add this part to list")
++        }
++        parts.forEachIndexed { i, p ->
++            Row(verticalAlignment = Alignment.CenterVertically) {
++                Text("Part ${i + 1}: ${Formats.clock(p.first)} – ${Formats.clock(p.second)}")
++                TextButton(enabled = !busy, onClick = { parts = parts.filterIndexed { j, _ -> j != i } }) {
++                    Text("Remove")
++                }
++            }
++        }
++        if (parts.isNotEmpty()) {
++            Button(enabled = !busy, onClick = {
++                busy = true
++                // Note: leaving this screen stops after the part being saved
++                scope.launch {
++                    var ok = 0
++                    var error = ""
++                    parts.forEachIndexed { i, p ->
++                        status = "Saving part ${i + 1} of ${parts.size}… stay on this screen"
++                        runCatching { withContext(Dispatchers.IO) { savePart(context, entry, i + 1, p) } }
++                            .onSuccess { ok++ }
++                            .onFailure { error = "\n${it.message}" }
++                    }
++                    status = "Saved $ok of ${parts.size} to Movies/CutVideos$error"
++                    busy = false
++                }
++            }) { Text("Save all ${parts.size} parts") }
++        }
++        if (status.isNotEmpty()) Text(status)
++    }
++}
++
++private fun savePart(context: Context, entry: VideoEntry, number: Int, part: Pair<Double, Double>) {
++    val ext = entry.name.substringAfterLast('.', "mkv").lowercase()
++    val name = "${entry.name.substringBeforeLast('.')}_part${number}_${System.currentTimeMillis()}.$ext"
++    val temp = File(context.getExternalFilesDir(null) ?: context.cacheDir, "part.$ext")
++    try {
++        val input = entry.filePath ?: FFmpegKitConfig.getSafParameterForRead(context, entry.docUri)
++        val session = FFmpegKit.executeWithArguments(
++            arrayOf(
++                "-y", "-ss", String.format(Locale.US, "%.3f", part.first), "-i", input,
++                "-t", String.format(Locale.US, "%.3f", part.second - part.first),
++                "-map", "0:v?", "-map", "0:a?", "-map", "0:s?",
++                "-c", "copy", "-avoid_negative_ts", "make_zero", temp.absolutePath,
++            )
++        )
++        check(ReturnCode.isSuccess(session.returnCode)) { "Part $number could not be cut" }
++        if (Build.VERSION.SDK_INT >= 29) {
++            val values = ContentValues().apply {
++                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
++                put(MediaStore.MediaColumns.MIME_TYPE, if (ext == "mkv") "video/x-matroska" else "video/mp4")
++                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/CutVideos")
++            }
++            val resolver = context.contentResolver
++            val uri = checkNotNull(resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values))
++            checkNotNull(resolver.openOutputStream(uri)).use { out -> temp.inputStream().use { it.copyTo(out) } }
++        } else {
++            error("Saving parts needs Android 10 or newer")
++        }
++    } finally {
++        temp.delete()
++    }
++}
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/ProcessingScreen.kt b/app/src/main/java/com/xixka/losslesstrim/ui/ProcessingScreen.kt
 index 08c8903..300f442 100644
 --- a/app/src/main/java/com/xixka/losslesstrim/ui/ProcessingScreen.kt
