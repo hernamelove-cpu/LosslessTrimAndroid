@@ -945,7 +945,7 @@ index 5cd20c7..0f46041 100644
                  _exportingDiag.value = false
              }
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt b/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt
-index ecd8347..0732a23 100644
+index ecd8347..4bd11fe 100644
 --- a/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt
 @@ -292,12 +292,12 @@ fun VideoThumb(
@@ -974,11 +974,21 @@ index ecd8347..0732a23 100644
              }
          }
          Spacer(Modifier.height(4.dp))
-@@ -476,6 +476,25 @@ fun VideoPlayerPanel(
+@@ -476,6 +476,35 @@ fun VideoPlayerPanel(
          }
      }
  
 +    var previewRun by remember { mutableStateOf(0) }
++    var speed by remember { mutableStateOf(1f) }
++    // Set only while playing: changing the speed of a paused MediaPlayer would start it
++    LaunchedEffect(speed, playing) {
++        if (playing) {
++            try {
++                player.playbackParams = player.playbackParams.setSpeed(speed)
++            } catch (_: Exception) {
++            }
++        }
++    }
 +    LaunchedEffect(previewRun) {
 +        if (previewRun == 0 || !prepared) return@LaunchedEffect
 +        try {
@@ -1000,7 +1010,7 @@ index ecd8347..0732a23 100644
      fun togglePlay() {
          if (!prepared) return
          try {
-@@ -523,12 +542,12 @@ fun VideoPlayerPanel(
+@@ -523,12 +552,12 @@ fun VideoPlayerPanel(
              }
              if (loadError) {
                  Text(
@@ -1015,10 +1025,18 @@ index ecd8347..0732a23 100644
              } else {
                  // 当前播放位置（精确到毫秒）
                  Text(
-@@ -545,6 +564,16 @@ fun VideoPlayerPanel(
+@@ -545,6 +574,24 @@ fun VideoPlayerPanel(
          }
          Spacer(Modifier.height(8.dp))
          // 五按钮（图标版，播放居中）：上一关键帧 | 设置开始 | 播放/暂停 | 设置结束 | 下一关键帧
++        androidx.compose.foundation.layout.Row {
++            listOf(1f, 2f, 2.5f).forEach { v ->
++                val label = if (v == 2.5f) "2.5x" else "${v.toInt()}x"
++                androidx.compose.material3.TextButton(onClick = { speed = v }) {
++                    androidx.compose.material3.Text(if (v == speed) "[$label]" else label)
++                }
++            }
++        }
 +        androidx.compose.material3.TextButton(onClick = {
 +            // End is limited to the video length by the caller; start goes last so the playhead lands at 0
 +            onSetEnd(1e9)
@@ -1032,7 +1050,7 @@ index ecd8347..0732a23 100644
          Row(
              verticalAlignment = Alignment.CenterVertically,
              horizontalArrangement = Arrangement.spacedBy(6.dp),
-@@ -557,24 +586,24 @@ fun VideoPlayerPanel(
+@@ -557,24 +604,24 @@ fun VideoPlayerPanel(
                      doSeek(prev)
                  },
                  enabled = prepared && keyframes.isNotEmpty(),
@@ -1061,7 +1079,7 @@ index ecd8347..0732a23 100644
              // ⑤ 下一关键帧：只移动播放位置，不改切点
              FilledTonalIconButton(
                  onClick = {
-@@ -583,7 +612,7 @@ fun VideoPlayerPanel(
+@@ -583,7 +630,7 @@ fun VideoPlayerPanel(
                      doSeek(next)
                  },
                  enabled = prepared && keyframes.isNotEmpty(),
