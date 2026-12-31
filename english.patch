@@ -1880,6 +1880,54 @@ index 0000000..10cebf3
 +        if (zoom > 1) Slider(value = view, onValueChange = { view = it })
 +    }
 +}
+diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/theme/Theme.kt b/app/src/main/java/com/xixka/losslesstrim/ui/theme/Theme.kt
+index af6e216..6da30b0 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/ui/theme/Theme.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/ui/theme/Theme.kt
+@@ -1,18 +1,36 @@
+ package com.xixka.losslesstrim.ui.theme
+ 
++import android.os.Build
++import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Shapes
++import androidx.compose.material3.dynamicLightColorScheme
+ import androidx.compose.runtime.Composable
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
+ 
+-/**
+- * Blue Light UI 主题：固定浅色、禁用动态取色（darkTheme=false / dynamicColor=false）。
+- * token 唯一来源，见 Color.kt / Type.kt / Shape.kt。
+- */
++/** Expressive style: wallpaper colours (Android 12+), big rounded corners, bold headings. */
+ @Composable
+ fun LosslessTrimTheme(content: @Composable () -> Unit) {
++    val colors =
++        if (Build.VERSION.SDK_INT >= 31) dynamicLightColorScheme(LocalContext.current)
++        else BlLightColors
+     MaterialTheme(
+-        colorScheme = BlLightColors,
+-        typography = BlTypography,
+-        shapes = BlShapes,
++        colorScheme = colors,
++        typography = BlTypography.copy(
++            headlineSmall = BlTypography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
++            titleLarge = BlTypography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
++            titleMedium = BlTypography.titleMedium.copy(fontWeight = FontWeight.Bold),
++            labelLarge = BlTypography.labelLarge.copy(fontWeight = FontWeight.Bold),
++        ),
++        shapes = Shapes(
++            extraSmall = RoundedCornerShape(12.dp),
++            small = RoundedCornerShape(16.dp),
++            medium = RoundedCornerShape(24.dp),
++            large = RoundedCornerShape(32.dp),
++            extraLarge = RoundedCornerShape(40.dp),
++        ),
+         content = content,
+     )
+ }
 diff --git a/app/src/main/java/com/xixka/losslesstrim/util/Formats.kt b/app/src/main/java/com/xixka/losslesstrim/util/Formats.kt
 index ba16074..fb7203e 100644
 --- a/app/src/main/java/com/xixka/losslesstrim/util/Formats.kt
