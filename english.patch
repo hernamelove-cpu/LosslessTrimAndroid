@@ -659,7 +659,7 @@ index c8f5895..9971616 100644
  
      /**
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt b/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
-index 04c4e75..025bfda 100644
+index 04c4e75..6088f69 100644
 --- a/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
 @@ -175,7 +175,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
@@ -729,35 +729,47 @@ index 04c4e75..025bfda 100644
                              singleLine = true,
                              isError = Formats.parseTime(endText) == null || start >= end,
                              modifier = Modifier.weight(1f),
-@@ -305,15 +308,15 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
-                         // 3) 避免与 ffprobe 全量扫描并发抢 IO/CPU。
-                         // 探测失败（空列表）也算"结束"，此时按未对齐切点只抽一次。
-                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+@@ -298,48 +301,18 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                     }
+                     val dS = plan.actualStart - plan.requestedStart
+                     val dE = plan.actualEnd - plan.requestedEnd
+-                    if (keyframes == null) {
+-                        // 先探测关键帧、探测结束再生成缩略图：
+-                        // 1) 对齐前的 actual 切点还会随探测结果变化，提前抽帧必然作废重抽；
+-                        // 2) 拿到关键帧后 nearestKfSec 非空，ffmpeg 走两段式 seek，抽帧更快更稳；
+-                        // 3) 避免与 ffprobe 全量扫描并发抢 IO/CPU。
+-                        // 探测失败（空列表）也算"结束"，此时按未对齐切点只抽一次。
+-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 -                            ThumbPendingPlaceholder("新起点", Modifier.weight(1f))
 -                            ThumbPendingPlaceholder("新终点", Modifier.weight(1f))
-+                            ThumbPendingPlaceholder("New start", Modifier.weight(1f))
-+                            ThumbPendingPlaceholder("New end", Modifier.weight(1f))
-                         }
-                     } else {
-                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                             FramePreview(
-                                 uri = entry.docUri,
-                                 tSec = plan.actualStart,
+-                        }
+-                    } else {
+-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+-                            FramePreview(
+-                                uri = entry.docUri,
+-                                tSec = plan.actualStart,
 -                                label = "新起点",
-+                                label = "New start",
-                                 timeLabel = "${Formats.clockMs(plan.actualStart)}(${if (dS >= 0) "+" else ""}${String.format(Locale.US, "%.1f", dS)}s)",
-                                 identity = entry.sizeBytes.toString(),
-                                 modifier = Modifier.weight(1f),
-@@ -322,7 +325,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
-                             FramePreview(
-                                 uri = entry.docUri,
-                                 tSec = endFrameSec,
+-                                timeLabel = "${Formats.clockMs(plan.actualStart)}(${if (dS >= 0) "+" else ""}${String.format(Locale.US, "%.1f", dS)}s)",
+-                                identity = entry.sizeBytes.toString(),
+-                                modifier = Modifier.weight(1f),
+-                                nearestKfSec = kfs.lastOrNull { it <= plan.actualStart },
+-                            )
+-                            FramePreview(
+-                                uri = entry.docUri,
+-                                tSec = endFrameSec,
 -                                label = "新终点",
-+                                label = "New end",
-                                 timeLabel = "${Formats.clockMs(plan.actualEnd)}(${if (dE >= 0) "+" else ""}${String.format(Locale.US, "%.1f", dE)}s)",
-                                 identity = entry.sizeBytes.toString(),
-                                 modifier = Modifier.weight(1f),
-@@ -336,10 +339,10 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+-                                timeLabel = "${Formats.clockMs(plan.actualEnd)}(${if (dE >= 0) "+" else ""}${String.format(Locale.US, "%.1f", dE)}s)",
+-                                identity = entry.sizeBytes.toString(),
+-                                modifier = Modifier.weight(1f),
+-                                nearestKfSec = kfs.lastOrNull { it <= endFrameSec },
+-                            )
+-                        }
+-                    }
++                    // Start/end picture boxes removed; the new times are shown as text
++                    Text("New start ${Formats.clockMs(plan.actualStart)}  ·  New end ${Formats.clockMs(plan.actualEnd)}")
+ 
+                     // 对齐偏差已拼进 timeLabel，这里只留警告
+                     // （探测未结束时 kfs 为空只是暂态，不算"无关键帧信息"）
                      if ((keyframes != null && kfs.isEmpty()) || plan.truncated) {
                          Text(
                              buildString {
@@ -770,7 +782,7 @@ index 04c4e75..025bfda 100644
                                  }
                              },
                              style = MaterialTheme.typography.labelSmall,
-@@ -348,7 +351,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -348,7 +321,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      }
                  } else {
                      Text(
@@ -779,7 +791,7 @@ index 04c4e75..025bfda 100644
                          style = MaterialTheme.typography.bodySmall,
                          color = MaterialTheme.colorScheme.error,
                      )
-@@ -357,8 +360,8 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -357,8 +330,8 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
  
              // ---------- 轨道 ----------
              SectionCard(
@@ -790,7 +802,7 @@ index 04c4e75..025bfda 100644
              ) {
                  entry.probe.streams.forEach { s ->
                      val kept = s.index !in dropped
-@@ -404,20 +407,20 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -404,20 +377,20 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              // 第二行：标题/比特率/采样率等扩展属性（有则展示，无则不占行）
                              val extras = buildList {
                                  // 源文件里被标 default 的轨（未手动选默认时的跟随对象）
@@ -817,7 +829,7 @@ index 04c4e75..025bfda 100644
                                  }
                              }
                              if (extras.isNotEmpty()) {
-@@ -429,7 +432,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -429,7 +402,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              }
                              if (s.isCover) {
                                  Text(
@@ -826,7 +838,7 @@ index 04c4e75..025bfda 100644
                                      style = MaterialTheme.typography.labelSmall,
                                      color = BlExt.textSecondary,
                                  )
-@@ -462,7 +465,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -462,7 +435,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                                      },
                                  )
                                  Text(
@@ -835,7 +847,7 @@ index 04c4e75..025bfda 100644
                                      style = MaterialTheme.typography.labelSmall,
                                      color = if (isDefault) MaterialTheme.colorScheme.secondary else BlExt.textSecondary,
                                  )
-@@ -472,7 +475,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -472,7 +445,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                  }
                  if (dropped.isNotEmpty()) {
                      Text(
@@ -844,7 +856,7 @@ index 04c4e75..025bfda 100644
                          style = MaterialTheme.typography.labelSmall,
                          color = MaterialTheme.colorScheme.error,
                      )
-@@ -515,12 +518,12 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -515,12 +488,12 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      },
                      enabled = plan.ok && (settings.mode == TrimMode.HEAD_TAIL || intervalValid),
                      modifier = Modifier.weight(1f),
@@ -859,7 +871,7 @@ index 04c4e75..025bfda 100644
                  }
              }
              // 目录模式下：把本片的剪辑参数（含丢弃轨道）应用到全部视频
-@@ -544,9 +547,9 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -544,9 +517,9 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      },
                      modifier = Modifier.fillMaxWidth(),
                      enabled = plan.ok && (settings.mode == TrimMode.HEAD_TAIL || intervalValid),
@@ -871,7 +883,7 @@ index 04c4e75..025bfda 100644
                      style = MaterialTheme.typography.labelSmall,
                      color = BlExt.textSecondary,
                  )
-@@ -593,8 +596,8 @@ private fun SecondsStepperField(
+@@ -593,8 +566,8 @@ private fun SecondsStepperField(
                  Modifier.width(28.dp),
                  horizontalAlignment = Alignment.CenterHorizontally,
              ) {
@@ -882,7 +894,7 @@ index 04c4e75..025bfda 100644
              }
          },
          modifier = modifier,
-@@ -805,7 +808,7 @@ fun TimelineBar(
+@@ -805,7 +778,7 @@ fun TimelineBar(
                      paint.color = android.graphics.Color.WHITE
                      paint.isFakeBoldText = true
                      drawContext.canvas.nativeCanvas.drawText(
@@ -891,7 +903,7 @@ index 04c4e75..025bfda 100644
                          (rs + re) / 2f, cy, paint,
                      )
                      paint.isFakeBoldText = false
-@@ -850,7 +853,7 @@ fun TimelineBar(
+@@ -850,7 +823,7 @@ fun TimelineBar(
                  color = BlExt.textPrimary,
              )
              Text(
@@ -900,7 +912,7 @@ index 04c4e75..025bfda 100644
                  style = MaterialTheme.typography.labelSmall,
                  color = BlExt.textSecondary,
              )
-@@ -874,7 +877,7 @@ private fun ThumbPendingPlaceholder(label: String, modifier: Modifier = Modifier
+@@ -874,7 +847,7 @@ private fun ThumbPendingPlaceholder(label: String, modifier: Modifier = Modifier
                  .background(BlSurfaceVariant),
              contentAlignment = Alignment.Center,
          ) {
