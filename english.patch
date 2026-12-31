@@ -1,0 +1,1023 @@
+diff --git a/app/src/main/java/com/xixka/losslesstrim/data/Models.kt b/app/src/main/java/com/xixka/losslesstrim/data/Models.kt
+index c16b166..e300b57 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/data/Models.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/data/Models.kt
+@@ -67,11 +67,11 @@ data class StreamInfo(
+      */
+     fun label(): String {
+         val type = when {
+-            isCover -> "封面"
+-            isVideo -> "视频"
+-            isAudio -> "音频"
+-            isSubtitle -> "字幕"
+-            else -> "数据"
++            isCover -> "Cover"
++            isVideo -> "Video"
++            isAudio -> "Audio"
++            isSubtitle -> "Subtitle"
++            else -> "Data"
+         }
+         val detail = when {
+             isCover -> codecName
+@@ -83,9 +83,9 @@ data class StreamInfo(
+                 append(codecName)
+                 if (channels != null) append(
+                     when (channels) {
+-                        1 -> " 单声道"
+-                        2 -> " 立体声"
+-                        else -> " ${channels}声道"
++                        1 -> " mono"
++                        2 -> " stereo"
++                        else -> " ${channels} channels"
+                     }
+                 )
+                 if (sampleRate != null) append(" ${sampleRate / 1000}kHz")
+@@ -173,7 +173,7 @@ data class VideoEntry(
+     val name: String,      // 显示名（含扩展名）
+     val sizeBytes: Long,
+     val probe: ProbeResult,
+-    val filePath: String? = null, // 可直接访问的绝对路径（已授权"所有文件"权限时非空；SAF 通道已移除，缺失即失败）
++    val filePath: String? = null, // 可直接访问的绝对路径（已授权"All files"权限时非空；SAF 通道已移除，缺失即失败）
+ ) {
+     val isSingleFile: Boolean get() = folderUri == null
+     val baseName: String get() = name.substringBeforeLast('.', name)
+diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt b/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
+index 04c4e75..f797d57 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
+@@ -175,7 +175,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                 ),
+                 navigationIcon = {
+                     IconButton(onClick = onClose) {
+-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
++                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                     }
+                 },
+             )
+@@ -222,7 +222,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                         trackColor = BlSurfaceVariant,
+                     )
+                     Text(
+-                        "关键帧探测中…（读取索引，几秒；结束后生成切点缩略图）",
++                        "Finding keyframes… (a few seconds, then thumbnails)",
+                         style = MaterialTheme.typography.bodySmall,
+                         color = BlExt.textSecondary,
+                     )
+@@ -243,7 +243,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                             value = headText,
+                             onValueChange = { headText = it },
+                             onStep = { d -> headText = stepSeconds(Formats.parseSeconds(headText), d) },
+-                            label = "片头(秒)",
++                            label = "Cut from start (s)",
+                             isError = (Formats.parseSeconds(headText) ?: -1.0) < 0,
+                             modifier = Modifier.weight(1f),
+                         )
+@@ -251,7 +251,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                             value = tailText,
+                             onValueChange = { tailText = it },
+                             onStep = { d -> tailText = stepSeconds(Formats.parseSeconds(tailText), d) },
+-                            label = "片尾(秒)",
++                            label = "Cut from end (s)",
+                             isError = (Formats.parseSeconds(tailText) ?: -1.0) < 0,
+                             modifier = Modifier.weight(1f),
+                         )
+@@ -262,7 +262,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                             value = startText,
+                             // 分:秒口径同样取整：滤掉小数点，保留 -1/冒号语法
+                             onValueChange = { startText = it.filter { c -> c != '.' } },
+-                            label = { Text("开始(分:秒)") },
++                            label = { Text("Start (min:sec)") },
+                             singleLine = true,
+                             isError = Formats.parseTime(startText) == null || start >= end,
+                             modifier = Modifier.weight(1f),
+@@ -270,7 +270,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                         OutlinedTextField(
+                             value = endText,
+                             onValueChange = { endText = it.filter { c -> c != '.' } },
+-                            label = { Text("结束(分:秒)") },
++                            label = { Text("End (min:sec)") },
+                             singleLine = true,
+                             isError = Formats.parseTime(endText) == null || start >= end,
+                             modifier = Modifier.weight(1f),
+@@ -305,15 +305,15 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                         // 3) 避免与 ffprobe 全量扫描并发抢 IO/CPU。
+                         // 探测失败（空列表）也算"结束"，此时按未对齐切点只抽一次。
+                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+-                            ThumbPendingPlaceholder("新起点", Modifier.weight(1f))
+-                            ThumbPendingPlaceholder("新终点", Modifier.weight(1f))
++                            ThumbPendingPlaceholder("New start", Modifier.weight(1f))
++                            ThumbPendingPlaceholder("New end", Modifier.weight(1f))
+                         }
+                     } else {
+                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                             FramePreview(
+                                 uri = entry.docUri,
+                                 tSec = plan.actualStart,
+-                                label = "新起点",
++                                label = "New start",
+                                 timeLabel = "${Formats.clockMs(plan.actualStart)}(${if (dS >= 0) "+" else ""}${String.format(Locale.US, "%.1f", dS)}s)",
+                                 identity = entry.sizeBytes.toString(),
+                                 modifier = Modifier.weight(1f),
+@@ -322,7 +322,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                             FramePreview(
+                                 uri = entry.docUri,
+                                 tSec = endFrameSec,
+-                                label = "新终点",
++                                label = "New end",
+                                 timeLabel = "${Formats.clockMs(plan.actualEnd)}(${if (dE >= 0) "+" else ""}${String.format(Locale.US, "%.1f", dE)}s)",
+                                 identity = entry.sizeBytes.toString(),
+                                 modifier = Modifier.weight(1f),
+@@ -336,10 +336,10 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                     if ((keyframes != null && kfs.isEmpty()) || plan.truncated) {
+                         Text(
+                             buildString {
+-                                if (keyframes != null && kfs.isEmpty()) append("无关键帧信息，切点不做对齐")
++                                if (keyframes != null && kfs.isEmpty()) append("No keyframe info, cut points not aligned")
+                                 if (plan.truncated) {
+                                     if (length > 0) append("  · ")
+-                                    append("终点超片长已截断")
++                                    append("End limited to video length")
+                                 }
+                             },
+                             style = MaterialTheme.typography.labelSmall,
+@@ -348,7 +348,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                     }
+                 } else {
+                     Text(
+-                        "当前参数不可处理：${plan.skipReason}",
++                        "Cannot process: ${plan.skipReason}",
+                         style = MaterialTheme.typography.bodySmall,
+                         color = MaterialTheme.colorScheme.error,
+                     )
+@@ -357,8 +357,8 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+ 
+             // ---------- 轨道 ----------
+             SectionCard(
+-                title = "轨道",
+-                subtitle = "勾选保留；音轨/字幕可选一条默认，未选时跟随源默认轨",
++                title = "Tracks",
++                subtitle = "Tick to keep. You can pick a default audio and subtitle track",
+             ) {
+                 entry.probe.streams.forEach { s ->
+                     val kept = s.index !in dropped
+@@ -404,20 +404,20 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                             // 第二行：标题/比特率/采样率等扩展属性（有则展示，无则不占行）
+                             val extras = buildList {
+                                 // 源文件里被标 default 的轨（未手动选默认时的跟随对象）
+-                                if ((isAudio || isSubtitle) && s.dispositionDefault == true) add("源默认轨")
+-                                s.title?.let { add("标题：$it") }
++                                if ((isAudio || isSubtitle) && s.dispositionDefault == true) add("Source default")
++                                s.title?.let { add("Title: $it") }
+                                 if (s.isAudio) {
+                                     s.bitRate?.takeIf { it > 0 }?.let {
+-                                        add("比特率：${Formats.bitrate(it)}")
++                                        add("Bitrate: ${Formats.bitrate(it)}")
+                                     }
+-                                    s.sampleRate?.let { add("采样率：${it / 1000.0} kHz") }
++                                    s.sampleRate?.let { add("Sample rate: ${it / 1000.0} kHz") }
+                                 }
+                                 if (s.isVideo && s.width != null && s.height != null) {
+-                                    add("分辨率：${s.width}×${s.height}")
++                                    add("Resolution: ${s.width}×${s.height}")
+                                 }
+                                 if (s.isSubtitle && s.width != null && s.height != null) {
+                                     // PGS/VOBSUB 等图形字幕带分辨率信息
+-                                    add("分辨率：${s.width}×${s.height}")
++                                    add("Resolution: ${s.width}×${s.height}")
+                                 }
+                             }
+                             if (extras.isNotEmpty()) {
+@@ -429,7 +429,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                             }
+                             if (s.isCover) {
+                                 Text(
+-                                    "封面轨，勾选后原样带出",
++                                    "Cover art, kept if ticked",
+                                     style = MaterialTheme.typography.labelSmall,
+                                     color = BlExt.textSecondary,
+                                 )
+@@ -462,7 +462,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                                     },
+                                 )
+                                 Text(
+-                                    if (isAudio) "默认音轨" else "默认字幕",
++                                    if (isAudio) "Default audio" else "Default subtitle",
+                                     style = MaterialTheme.typography.labelSmall,
+                                     color = if (isDefault) MaterialTheme.colorScheme.secondary else BlExt.textSecondary,
+                                 )
+@@ -472,7 +472,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                 }
+                 if (dropped.isNotEmpty()) {
+                     Text(
+-                        "将丢弃 ${dropped.size} 条轨道",
++                        "${dropped.size} tracks will be removed",
+                         style = MaterialTheme.typography.labelSmall,
+                         color = MaterialTheme.colorScheme.error,
+                     )
+@@ -515,12 +515,12 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                     },
+                     enabled = plan.ok && (settings.mode == TrimMode.HEAD_TAIL || intervalValid),
+                     modifier = Modifier.weight(1f),
+-                ) { Text("保存本片设置") }
++                ) { Text("Save for this video") }
+                 if (savedOverride != null) {
+                     BlTextButton(onClick = {
+                         vm.setOverride(entry.docUri, null)
+                         onClose()
+-                    }) { Text("清除本片设置") }
++                    }) { Text("Clear for this video") }
+                 }
+             }
+             // 目录模式下：把本片的剪辑参数（含丢弃轨道）应用到全部视频
+@@ -544,9 +544,9 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                     },
+                     modifier = Modifier.fillMaxWidth(),
+                     enabled = plan.ok && (settings.mode == TrimMode.HEAD_TAIL || intervalValid),
+-                ) { Text("应用到全部视频") }
++                ) { Text("Apply to all videos") }
+                 Text(
+-                    "丢弃轨道按编码/语言/标题在各文件匹配同款轨（序号是文件内位置，跨文件不可比）；默认轨跟随各自源默认",
++                    "Removed tracks are matched by codec/language/title in each file",
+                     style = MaterialTheme.typography.labelSmall,
+                     color = BlExt.textSecondary,
+                 )
+@@ -593,8 +593,8 @@ private fun SecondsStepperField(
+                 Modifier.width(28.dp),
+                 horizontalAlignment = Alignment.CenterHorizontally,
+             ) {
+-                StepperArrow(Icons.Filled.KeyboardArrowUp, "$label +1 秒") { onStep(+1) }
+-                StepperArrow(Icons.Filled.KeyboardArrowDown, "$label -1 秒") { onStep(-1) }
++                StepperArrow(Icons.Filled.KeyboardArrowUp, "$label +1 s") { onStep(+1) }
++                StepperArrow(Icons.Filled.KeyboardArrowDown, "$label -1 s") { onStep(-1) }
+             }
+         },
+         modifier = modifier,
+@@ -805,7 +805,7 @@ fun TimelineBar(
+                     paint.color = android.graphics.Color.WHITE
+                     paint.isFakeBoldText = true
+                     drawContext.canvas.nativeCanvas.drawText(
+-                        "保留 ${Formats.clock(reqEnd - reqStart)}",
++                        "Keep ${Formats.clock(reqEnd - reqStart)}",
+                         (rs + re) / 2f, cy, paint,
+                     )
+                     paint.isFakeBoldText = false
+@@ -850,7 +850,7 @@ fun TimelineBar(
+                 color = BlExt.textPrimary,
+             )
+             Text(
+-                "总时长 ${Formats.clock(dur)}",
++                "Length ${Formats.clock(dur)}",
+                 style = MaterialTheme.typography.labelSmall,
+                 color = BlExt.textSecondary,
+             )
+@@ -874,7 +874,7 @@ private fun ThumbPendingPlaceholder(label: String, modifier: Modifier = Modifier
+                 .background(BlSurfaceVariant),
+             contentAlignment = Alignment.Center,
+         ) {
+-            Text("等关键帧…", color = BlExt.textDisabled, style = MaterialTheme.typography.labelSmall)
++            Text("Waiting for keyframes…", color = BlExt.textDisabled, style = MaterialTheme.typography.labelSmall)
+         }
+         Spacer(Modifier.height(4.dp))
+         Text(label, style = MaterialTheme.typography.labelSmall)
+diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt b/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt
+index ecd8347..f9346f5 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt
+@@ -292,12 +292,12 @@ fun VideoThumb(
+  *
+  * 三态 UI（Loading / Loaded / Failed）：旧版只有 loaded / loading 两态，
+  * 抽帧失败时 `bmp` 保持 null、`LaunchedEffect` 跑完一次不再重跑 → UI 永远卡
+- * 在"加载中…"。改为 Failed 态后用户立刻看到"无可用帧"，能继续操作切点而不
++ * 在"Loading…"。改为 Failed 态后用户立刻看到"No frame"，能继续操作切点而不
+  * 被假"加载中"误导。EOF 边界 / markFailed 卡 60s 都不再冻结 UI。
+  *
+  * 兜底抽帧：第一次抽帧返回 null 时，若 [nearestKfSec] 非空且与 [tSec] 有别
+  * （>=0.05s 差异，避免关键帧本身就是抽帧目标的情况），退到 [nearestKfSec]
+- * 再抽一次——关键帧是 I 帧，零解码瞬间出图，比"失败"展示得体。
++ * 再抽一次——关键帧是 I 帧，零解码瞬间出图，比"Failed"展示得体。
+  */
+ @Composable
+ fun FramePreview(
+@@ -362,8 +362,8 @@ fun FramePreview(
+                     contentScale = ContentScale.Crop,
+                     modifier = Modifier.fillMaxSize(),
+                 )
+-                ThumbState.Loading -> Text("加载中…", color = BlExt.textDisabled, style = MaterialTheme.typography.labelSmall)
+-                ThumbState.Failed -> Text("无可用帧", color = BlExt.textDisabled, style = MaterialTheme.typography.labelSmall)
++                ThumbState.Loading -> Text("Loading…", color = BlExt.textDisabled, style = MaterialTheme.typography.labelSmall)
++                ThumbState.Failed -> Text("No frame", color = BlExt.textDisabled, style = MaterialTheme.typography.labelSmall)
+             }
+         }
+         Spacer(Modifier.height(4.dp))
+@@ -523,12 +523,12 @@ fun VideoPlayerPanel(
+             }
+             if (loadError) {
+                 Text(
+-                    "该格式无法预览（不影响剪辑处理）",
++                    "Cannot preview this format (cutting still works)",
+                     color = Color.White,
+                     style = MaterialTheme.typography.labelMedium,
+                 )
+             } else if (!prepared) {
+-                Text("加载视频中…", color = Color.White, style = MaterialTheme.typography.labelMedium)
++                Text("Loading video…", color = Color.White, style = MaterialTheme.typography.labelMedium)
+             } else {
+                 // 当前播放位置（精确到毫秒）
+                 Text(
+@@ -557,24 +557,24 @@ fun VideoPlayerPanel(
+                     doSeek(prev)
+                 },
+                 enabled = prepared && keyframes.isNotEmpty(),
+-            ) { Icon(Icons.Default.SkipPrevious, contentDescription = "上一关键帧") }
++            ) { Icon(Icons.Default.SkipPrevious, contentDescription = "Prev keyframe") }
+             // ② 设置开始：segment.start = playhead
+             FilledTonalIconButton(
+                 onClick = { onSetStart(posSec) },
+                 enabled = prepared,
+-            ) { Icon(Icons.Default.Bookmark, contentDescription = "设置起点") }
++            ) { Icon(Icons.Default.Bookmark, contentDescription = "Set start") }
+             // ③ 播放/暂停（正中央，主色强调）
+             FilledIconButton(onClick = { togglePlay() }, enabled = prepared) {
+                 Icon(
+                     if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+-                    contentDescription = if (playing) "暂停" else "播放",
++                    contentDescription = if (playing) "Pause" else "Play",
+                 )
+             }
+             // ④ 设置结束：segment.end = playhead
+             FilledTonalIconButton(
+                 onClick = { onSetEnd(posSec) },
+                 enabled = prepared,
+-            ) { Icon(Icons.Default.BookmarkBorder, contentDescription = "设置终点") }
++            ) { Icon(Icons.Default.BookmarkBorder, contentDescription = "Set end") }
+             // ⑤ 下一关键帧：只移动播放位置，不改切点
+             FilledTonalIconButton(
+                 onClick = {
+@@ -583,7 +583,7 @@ fun VideoPlayerPanel(
+                     doSeek(next)
+                 },
+                 enabled = prepared && keyframes.isNotEmpty(),
+-            ) { Icon(Icons.Default.SkipNext, contentDescription = "下一关键帧") }
++            ) { Icon(Icons.Default.SkipNext, contentDescription = "Next keyframe") }
+         }
+     }
+ }
+diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/HomeScreen.kt b/app/src/main/java/com/xixka/losslesstrim/ui/HomeScreen.kt
+index 6a6de43..ae5a83d 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/ui/HomeScreen.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/ui/HomeScreen.kt
+@@ -97,7 +97,7 @@ fun HomeScreen(
+ 
+     val isSingle = vm.isSingleFile
+ 
+-    // SAF 数据通道已移除：选文件夹/单文件前必须先有"所有文件"权限，
++    // SAF 数据通道已移除：选文件夹/单文件前必须先有"All files"权限，
+     // 否则扫描/探测/转码都无法直路径读写——入口处直接拦截引导授权
+     fun launchPicker(pick: () -> Unit) {
+         if (StorageAccess.hasAllFilesAccess(context)) {
+@@ -114,7 +114,7 @@ fun HomeScreen(
+             // 已有队列在跑：跳转去看进度，而不是静默丢弃本次点击
+             onStartProcessing()
+         } else {
+-            hint = "处理服务启动失败，请重试"
++            hint = "Could not start processing, please retry"
+         }
+     }
+ 
+@@ -133,7 +133,7 @@ fun HomeScreen(
+         val act = afterPermAction
+         afterPermAction = null
+         // SAF 回退已移除：无权限时直路径读写直接失败，如实提示（M4）
+-        if (!granted) hint = "未授予存储权限，无法读写文件，请到系统设置授权"
++        if (!granted) hint = "No storage permission. Allow it in system settings"
+         act?.invoke()
+     }
+ 
+@@ -165,11 +165,11 @@ fun HomeScreen(
+             return
+         }
+         if (statuses.isEmpty()) {
+-            hint = "请先选择文件夹或视频文件"
++            hint = "Choose a folder or video first"
+             return
+         }
+         if (processable == 0) {
+-            hint = "没有可处理的文件"
++            hint = "No files to process"
+             return
+         }
+         // 直接文件读写优先：SAF(saf:)只写描述符上 faststart 收尾回移不可靠，
+@@ -214,18 +214,18 @@ fun HomeScreen(
+         snackbarHost = { SnackbarHost(snackbar) },
+         topBar = {
+             TopAppBar(
+-                title = { Text("无损批量剪辑", style = MaterialTheme.typography.titleLarge) },
++                title = { Text("Lossless batch cutter", style = MaterialTheme.typography.titleLarge) },
+                 colors = TopAppBarDefaults.topAppBarColors(
+                     containerColor = MaterialTheme.colorScheme.background
+                 ),
+                 actions = {
+                     if (treeUri != null && !scanning) {
+                         IconButton(onClick = { vm.rescan() }) {
+-                            Icon(Icons.Default.Refresh, contentDescription = "重新扫描")
++                            Icon(Icons.Default.Refresh, contentDescription = "Rescan")
+                         }
+                     }
+                     IconButton(onClick = onOpenSettings) {
+-                        Icon(Icons.Default.Settings, contentDescription = "设置")
++                        Icon(Icons.Default.Settings, contentDescription = "Settings")
+                     }
+                 },
+             )
+@@ -257,7 +257,7 @@ fun HomeScreen(
+                             )
+                             Spacer(Modifier.width(6.dp))
+                             Text(
+-                                if (isSingle) "开始剪辑" else "开始批量处理（$processable）",
++                                if (isSingle) "Start cutting" else "Start batch ($processable)",
+                                 maxLines = 1,
+                             )
+                         }
+@@ -265,7 +265,7 @@ fun HomeScreen(
+                         // 离开后结果页就没有任何入口了，这里补直达入口
+                         if (queueUi is QueueUi.Finished && !TrimController.running) {
+                             Spacer(Modifier.width(8.dp))
+-                            BlOutlinedButton(onClick = onShowResult) { Text("上次结果") }
++                            BlOutlinedButton(onClick = onShowResult) { Text("Last results") }
+                         }
+                     }
+                 }
+@@ -288,12 +288,12 @@ fun HomeScreen(
+                 FilterChip(
+                     selected = settings.mode == TrimMode.HEAD_TAIL,
+                     onClick = { vm.updateSettings { it.copy(mode = TrimMode.HEAD_TAIL) } },
+-                    label = { Text("头尾裁剪") },
++                    label = { Text("Trim start/end") },
+                 )
+                 FilterChip(
+                     selected = settings.mode == TrimMode.INTERVAL,
+                     onClick = { vm.updateSettings { it.copy(mode = TrimMode.INTERVAL) } },
+-                    label = { Text("区间保留") },
++                    label = { Text("Keep a range") },
+                 )
+             }
+ 
+@@ -307,12 +307,12 @@ fun HomeScreen(
+                     verticalArrangement = Arrangement.Center,
+                 ) {
+                     EmptyState(
+-                        title = if (scanMsg?.contains("没有") == true) "空文件夹" else "选择视频来源",
+-                        subtitle = scanMsg ?: "批量处理整个文件夹，或选择单个视频精细编辑",
++                        title = if (scanMsg?.contains("No") == true) "Empty folder" else "Choose videos",
++                        subtitle = scanMsg ?: "Process a whole folder, or edit one video",
+                         icon = Icons.Default.PlayArrow,
+-                        buttonText = "选择文件夹（批量）",
++                        buttonText = "Choose folder (batch)",
+                         onButtonClick = { launchPicker { folderLauncher.launch(null) } },
+-                        button2Text = "选择视频文件（单个）",
++                        button2Text = "Choose video (single)",
+                         onButton2Click = { launchPicker { singleLauncher.launch(arrayOf("video/*")) } },
+                     )
+                 }
+@@ -324,7 +324,7 @@ fun HomeScreen(
+                     verticalAlignment = Alignment.CenterVertically,
+                 ) {
+                     Text(
+-                        scanMsg ?: "扫描中…",
++                        scanMsg ?: "Scanning…",
+                         style = MaterialTheme.typography.labelMedium,
+                         color = BlExt.textSecondary,
+                         modifier = Modifier.weight(1f),
+@@ -334,14 +334,14 @@ fun HomeScreen(
+                             if (isSingle) singleLauncher.launch(arrayOf("video/*"))
+                             else folderLauncher.launch(null)
+                         }
+-                    }) { Text(if (isSingle) "重新选择文件" else "更换文件夹") }
++                    }) { Text(if (isSingle) "Choose another file" else "Change folder") }
+                 }
+                 if (orphans.isNotEmpty()) {
+                     Text(
+-                        "⚠ 发现上次中断遗留的临时文件：" +
++                        "⚠ Leftover temp files found:" +
+                                 orphans.take(2).joinToString("、") +
+-                                (if (orphans.size > 2) " 等 ${orphans.size} 个" else "") +
+-                                "。若原文件损坏，可把对应的 .trimbackup 备份改名还原",
++                                (if (orphans.size > 2) " and more, ${orphans.size} total" else "") +
++                                ". If an original is damaged, rename its .trimbackup file to restore it",
+                         style = MaterialTheme.typography.labelSmall,
+                         color = BlExt.warning,
+                         modifier = Modifier
+@@ -368,9 +368,9 @@ fun HomeScreen(
+                             Spacer(Modifier.padding(6.dp))
+                             Text(
+                                 if (p != null && p.total > 0) {
+-                                    "正在解析视频 ${p.parsed + 1}/${p.total}…"
++                                    "Reading video ${p.parsed + 1}/${p.total}…"
+                                 } else {
+-                                    "正在解析视频…"
++                                    "Reading video…"
+                                 },
+                                 style = MaterialTheme.typography.bodySmall,
+                                 color = BlExt.textSecondary,
+@@ -464,29 +464,29 @@ fun HomeScreen(
+                                     val hasDropped = st.override?.droppedStreams?.isNotEmpty() == true
+                                     when {
+                                         !e.probe.probeOk -> Text(
+-                                            "⚠ 不可处理（${e.probe.error ?: "解析失败"}）",
++                                            "⚠ Cannot process (${e.probe.error ?: "read failed"})",
+                                             style = MaterialTheme.typography.bodySmall,
+                                             color = MaterialTheme.colorScheme.error,
+                                         )
+ 
+                                         st.plan.ok -> if (modeCustomized) {
+                                             Text(
+-                                                "✓ 保留 ${Formats.clock(st.plan.requestedStart)} – ${Formats.clock(st.plan.requestedEnd)}" +
+-                                                        if (st.plan.truncated) "（终点超片长已截断）" else "",
++                                                "✓ Keep ${Formats.clock(st.plan.requestedStart)} – ${Formats.clock(st.plan.requestedEnd)}" +
++                                                        if (st.plan.truncated) " (end limited to video length)" else "",
+                                                 style = MaterialTheme.typography.bodySmall,
+                                                 color = BlExt.success,
+                                             )
+                                         } else {
+                                             Text(
+-                                                if (settings.mode == TrimMode.HEAD_TAIL) "未设置片头/片尾，本片不裁剪"
+-                                                else "未设置区间，本片保留全片",
++                                                if (settings.mode == TrimMode.HEAD_TAIL) "No start/end trim set, video not cut"
++                                                else "No range set, whole video kept",
+                                                 style = MaterialTheme.typography.bodySmall,
+                                                 color = BlExt.textSecondary,
+                                             )
+                                         }
+ 
+                                         else -> Text(
+-                                            "跳过：${st.plan.skipReason}",
++                                            "Skipped: ${st.plan.skipReason}",
+                                             style = MaterialTheme.typography.bodySmall,
+                                             color = BlExt.warning,
+                                         )
+@@ -495,10 +495,10 @@ fun HomeScreen(
+                                         Text(
+                                             "⚙ " + when {
+                                                 modeCustomized && settings.mode == TrimMode.HEAD_TAIL ->
+-                                                    if (hasDropped) "本片已自定义片头/片尾 · 已选丢弃轨道" else "本片已自定义片头/片尾"
++                                                    if (hasDropped) "Custom start/end trim · tracks removed" else "Custom start/end trim"
+                                                 modeCustomized ->
+-                                                    if (hasDropped) "本片已自定义开始/结束 · 已选丢弃轨道" else "本片已自定义开始/结束"
+-                                                else -> "本片已选丢弃轨道"
++                                                    if (hasDropped) "Custom range · tracks removed" else "Custom range"
++                                                else -> "Tracks removed"
+                                             },
+                                             style = MaterialTheme.typography.labelSmall,
+                                             color = MaterialTheme.colorScheme.secondary,
+@@ -518,23 +518,23 @@ fun HomeScreen(
+     if (showConfirm) {
+         val modeLabel = if (settings.mode == TrimMode.HEAD_TAIL) {
+             val customized = statuses.count { it.override?.headSec != null || it.override?.tailSec != null }
+-            "头尾裁剪：片头/片尾按各视频单独设置（已自定义 $customized 个，其余不裁剪）"
++            "Trim: set per video ($customized customized, others not cut)"
+         } else {
+             val customized = statuses.count { it.override?.intervalStartSec != null || it.override?.intervalEndSec != null }
+-            "区间保留：开始/结束按各视频单独设置（已自定义 $customized 个，其余保留全片）"
++            "Range: set per video ($customized customized, others kept whole)"
+         }
+         AlertDialog(
+             onDismissRequest = { showConfirm = false },
+-            title = { Text("开始批量处理？") },
++            title = { Text("Start batch?") },
+             text = {
+                 Text(
+                     buildString {
+-                        append("共 $processable 个文件\n")
++                        append("$processable files\n")
+                         append(modeLabel)
+                         if (settings.overwrite) {
+-                            append("\n\n⚠ 覆盖模式将删除原文件，不可恢复！")
++                            append("\n\n⚠ Overwrite mode deletes originals. This cannot be undone!")
+                         } else {
+-                            append("\n\n输出到 CutVideos/ 子目录，原文件保留。")
++                            append("\n\nSaved to CutVideos/, originals kept.")
+                         }
+                         spaceWarning?.let { append("\n⚠ $it") }
+                     },
+@@ -548,7 +548,7 @@ fun HomeScreen(
+                     startInternal()
+                 }) {
+                     Text(
+-                        "开始",
++                        "Start",
+                         color = if (settings.overwrite) MaterialTheme.colorScheme.error
+                         else MaterialTheme.colorScheme.secondary,
+                         fontWeight = FontWeight.SemiBold,
+@@ -556,22 +556,22 @@ fun HomeScreen(
+                 }
+             },
+             dismissButton = {
+-                androidx.compose.material3.TextButton(onClick = { showConfirm = false }) { Text("取消") }
++                androidx.compose.material3.TextButton(onClick = { showConfirm = false }) { Text("Cancel") }
+             },
+         )
+     }
+ 
+-    // ---------- "所有文件"权限引导（直接文件路径读写的前提） ----------
++    // ---------- "All files"权限引导（直接文件路径读写的前提） ----------
+     if (showAllFilesDialog) {
+         AlertDialog(
+             onDismissRequest = { showAllFilesDialog = false },
+-            title = { Text("需要\u201c所有文件\u201d权限") },
++            title = { Text("“All files” permission needed") },
+             text = {
+                 Text(
+-                    "部分设备上，经系统存储框架（SAF）写出 MP4 会在收尾阶段损坏文件" +
+-                            "（moov atom not found），导致转码结果被安全校验拦截删除。\n\n" +
+-                            "授予\u201c允许管理所有文件\u201d后，应用将直接读写真实文件路径，" +
+-                            "彻底规避该问题；不授权仍可处理，但可能复现此故障。",
++                    "On some devices, saving MP4 through the system picker damages the file" +
++                            "(moov atom not found), so the result is rejected.\n\n" +
++                            "If you allow access to all files, the app writes directly" +
++                            "and avoids this. Without it you can still try.",
+                     style = MaterialTheme.typography.bodyMedium,
+                 )
+             },
+@@ -581,11 +581,11 @@ fun HomeScreen(
+                     try {
+                         context.startActivity(StorageAccess.allFilesAccessIntent(context))
+                     } catch (_: Exception) {
+-                        hint = "无法打开授权页，请到系统设置手动开启"
++                        hint = "Cannot open the page, enable it in system settings"
+                     }
+                 }) {
+                     Text(
+-                        "去授权",
++                        "Allow",
+                         color = MaterialTheme.colorScheme.secondary,
+                         fontWeight = FontWeight.SemiBold,
+                     )
+@@ -593,7 +593,7 @@ fun HomeScreen(
+             },
+             dismissButton = {
+                 androidx.compose.material3.TextButton(onClick = { showAllFilesDialog = false }) {
+-                    Text("暂不")
++                    Text("Not now")
+                 }
+             },
+         )
+diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/ProcessingScreen.kt b/app/src/main/java/com/xixka/losslesstrim/ui/ProcessingScreen.kt
+index 08c8903..300f442 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/ui/ProcessingScreen.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/ui/ProcessingScreen.kt
+@@ -45,7 +45,7 @@ fun ProcessingScreen(onShowResult: () -> Unit) {
+                         horizontalArrangement = Arrangement.SpaceBetween,
+                         verticalAlignment = Alignment.Bottom,
+                     ) {
+-                        Text("正在批量处理", style = MaterialTheme.typography.titleLarge)
++                        Text("Processing", style = MaterialTheme.typography.titleLarge)
+                         Text(
+                             "${state.done} / ${state.total}",
+                             style = MaterialTheme.typography.headlineSmall,
+@@ -65,7 +65,7 @@ fun ProcessingScreen(onShowResult: () -> Unit) {
+                     )
+                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                         Text(
+-                            "当前文件 ${(state.progress * 100).toInt()}%",
++                            "Current file ${(state.progress * 100).toInt()}%",
+                             style = MaterialTheme.typography.labelSmall,
+                             color = BlExt.textSecondary,
+                         )
+@@ -94,7 +94,7 @@ fun ProcessingScreen(onShowResult: () -> Unit) {
+                         trackColor = BlSurfaceVariant,
+                     )
+                     Text(
+-                        "总进度 ${(overall * 100).toInt()}%",
++                        "Total ${(overall * 100).toInt()}%",
+                         style = MaterialTheme.typography.labelSmall,
+                         color = BlExt.textSecondary,
+                     )
+@@ -109,7 +109,7 @@ fun ProcessingScreen(onShowResult: () -> Unit) {
+                             }
+                         },
+                         modifier = Modifier.fillMaxWidth(),
+-                    ) { Text("取消（.part 将被删除，原文件不动）") }
++                    ) { Text("Cancel (temp file deleted, original untouched)") }
+                 }
+             }
+ 
+@@ -118,11 +118,11 @@ fun ProcessingScreen(onShowResult: () -> Unit) {
+                 // 被页面切换打断）会停在这里，必须给出去结果页的入口
+                 val okCount = state.results.count { it.outcome == Outcome.SUCCESS }
+                 SectionCard(title = null, modifier = Modifier.fillMaxWidth()) {
+-                    Text("批量处理已完成", style = MaterialTheme.typography.titleLarge)
++                    Text("Batch finished", style = MaterialTheme.typography.titleLarge)
+                     Spacer(Modifier.height(8.dp))
+                     Text(
+-                        "共 ${state.results.size} 个文件：$okCount 成功，" +
+-                                "${state.results.size - okCount} 失败/取消/跳过",
++                        "${state.results.size} files: $okCount succeeded, " +
++                                "${state.results.size - okCount} failed/cancelled/skipped",
+                         style = MaterialTheme.typography.bodyMedium,
+                         color = BlExt.textSecondary,
+                     )
+@@ -130,14 +130,14 @@ fun ProcessingScreen(onShowResult: () -> Unit) {
+                     BlOutlinedButton(
+                         onClick = onShowResult,
+                         modifier = Modifier.fillMaxWidth(),
+-                    ) { Text("查看结果") }
++                    ) { Text("View results") }
+                 }
+             }
+ 
+             else -> {
+                 EmptyState(
+-                    title = "队列未在运行",
+-                    subtitle = "返回主页开始批量处理",
++                    title = "Nothing is running",
++                    subtitle = "Go to Home to start",
+                 )
+             }
+         }
+diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/ResultScreen.kt b/app/src/main/java/com/xixka/losslesstrim/ui/ResultScreen.kt
+index b77986c..9855b46 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/ui/ResultScreen.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/ui/ResultScreen.kt
+@@ -69,7 +69,7 @@ fun ResultScreen(
+                 onClick = onBackHome,
+                 modifier = Modifier.align(Alignment.TopStart),
+             ) {
+-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回主页")
++                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Home")
+             }
+             Column(
+                 Modifier
+@@ -92,9 +92,9 @@ fun ResultScreen(
+                 Spacer(Modifier.height(8.dp))
+                 Text(
+                     when {
+-                        allOk -> "全部完成"
+-                        failed > 0 -> "部分失败"
+-                        else -> "完成（含跳过）"
++                        allOk -> "All done"
++                        failed > 0 -> "Some failed"
++                        else -> "Done (some skipped)"
+                     },
+                     style = MaterialTheme.typography.titleLarge,
+                 )
+@@ -103,14 +103,14 @@ fun ResultScreen(
+ 
+         // 三列统计卡
+         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+-            StatCard("$success", "成功", BlExt.success, Modifier.weight(1f))
+-            StatCard("$failed", "失败", BlExt.error, Modifier.weight(1f))
+-            StatCard("$skipped", "跳过", BlExt.warning, Modifier.weight(1f))
++            StatCard("$success", "Success", BlExt.success, Modifier.weight(1f))
++            StatCard("$failed", "Failed", BlExt.error, Modifier.weight(1f))
++            StatCard("$skipped", "Skipped", BlExt.warning, Modifier.weight(1f))
+         }
+         if (cancelled > 0) {
+             Spacer(Modifier.height(8.dp))
+             Text(
+-                "已取消 $cancelled 项",
++                "$cancelled cancelled",
+                 style = MaterialTheme.typography.labelMedium,
+                 color = BlExt.textSecondary,
+             )
+@@ -122,9 +122,9 @@ fun ResultScreen(
+                 val pct = saved.toDouble() * 100.0 / successOrig.toDouble()
+                 String.format(java.util.Locale.US, "（%.1f%%）", pct)
+             } else ""
+-            val savedStr = if (saved > 0) "，共节省 ${Formats.size(saved)}$ratioStr" else ""
++            val savedStr = if (saved > 0) ", saved ${Formats.size(saved)}$ratioStr" else ""
+             Text(
+-                "体积：${Formats.size(successOrig)} → ${Formats.size(successNew)}$savedStr",
++                "Size: ${Formats.size(successOrig)} → ${Formats.size(successNew)}$savedStr",
+                 style = MaterialTheme.typography.bodyMedium,
+                 color = BlExt.success,
+             )
+@@ -140,10 +140,10 @@ fun ResultScreen(
+                 modifier = Modifier
+                     .fillMaxWidth()
+                     .padding(vertical = 12.dp),
+-            ) { Text("重试失败项") }
++            ) { Text("Retry failed") }
+         } else if (failed + cancelled > 0) {
+             Text(
+-                "失败项为单文件模式，请点左上角返回后重新选择另存目标",
++                "Single-file mode: go back and choose the save location again",
+                 style = MaterialTheme.typography.labelSmall,
+                 color = BlExt.textSecondary,
+                 modifier = Modifier.padding(vertical = 12.dp),
+@@ -177,11 +177,11 @@ fun ResultScreen(
+ @Composable
+ private fun ResultRow(r: FileResult) {
+     val (color, tag) = when (r.outcome) {
+-        Outcome.SUCCESS -> BlExt.success to "✓ 成功"
+-        Outcome.FAILED -> BlExt.error to "✗ 失败"
+-        Outcome.SKIPPED -> BlExt.warning to "⊘ 跳过"
+-        Outcome.CANCELLED -> BlExt.textSecondary to "已取消"
+-        Outcome.PENDING -> BlExt.textSecondary to "未处理"
++        Outcome.SUCCESS -> BlExt.success to "✓ Success"
++        Outcome.FAILED -> BlExt.error to "✗ Failed"
++        Outcome.SKIPPED -> BlExt.warning to "⊘ Skipped"
++        Outcome.CANCELLED -> BlExt.textSecondary to "Cancelled"
++        Outcome.PENDING -> BlExt.textSecondary to "Not processed"
+     }
+     Column(
+         Modifier
+@@ -203,7 +203,7 @@ private fun ResultRow(r: FileResult) {
+                     append(" → ").append(Formats.size(r.newSize))
+                 }
+                 if (r.outcome == Outcome.SUCCESS) {
+-                    append(" · 保留 ").append(Formats.clock(r.plan.duration))
++                    append(" · kept ").append(Formats.clock(r.plan.duration))
+                 }
+             },
+             style = MaterialTheme.typography.labelSmall,
+diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/SettingsScreen.kt b/app/src/main/java/com/xixka/losslesstrim/ui/SettingsScreen.kt
+index 57cf5a7..6c02f45 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/ui/SettingsScreen.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/ui/SettingsScreen.kt
+@@ -51,13 +51,13 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
+         containerColor = MaterialTheme.colorScheme.background,
+         topBar = {
+             TopAppBar(
+-                title = { Text("设置", style = MaterialTheme.typography.titleLarge) },
++                title = { Text("Settings", style = MaterialTheme.typography.titleLarge) },
+                 colors = TopAppBarDefaults.topAppBarColors(
+                     containerColor = MaterialTheme.colorScheme.background
+                 ),
+                 navigationIcon = {
+                     IconButton(onClick = onBack) {
+-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
++                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                     }
+                 },
+             )
+@@ -71,78 +71,78 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
+                 .padding(horizontal = 16.dp),
+             verticalArrangement = Arrangement.spacedBy(4.dp),
+         ) {
+-            GroupLabel("剪辑")
++            GroupLabel("Cut")
+             SectionCard(title = null) {
+                 ChoiceField(
+-                    label = "关键帧对齐策略",
+-                    options = listOf("多切", "少切（默认）", "自动"),
++                    label = "Keyframe alignment",
++                    options = listOf("Cut more", "Cut less (default)", "Auto"),
+                     selected = settings.alignment.ordinal,
+                 ) { idx -> vm.updateSettings { s -> s.copy(alignment = AlignStrategy.entries[idx]) } }
+                 Text(
+-                    "多切：起点对齐后一个关键帧、终点对齐前一个（多砍一点，保证广告清零）。少切反之，怕误伤正片。",
++                    "Cut more: start moves to next keyframe, end to previous one. Cut less does the opposite.",
+                     style = MaterialTheme.typography.labelSmall,
+                     color = BlExt.textSecondary,
+                 )
+             }
+ 
+-            GroupLabel("输出")
++            GroupLabel("Output")
+             SectionCard(title = null) {
+                 ChoiceField(
+-                    label = "输出容器",
+-                    options = listOf("保持原容器", "MP4", "MKV"),
++                    label = "File format",
++                    options = listOf("Same as source", "MP4", "MKV"),
+                     selected = settings.container.ordinal,
+                 ) { idx -> vm.updateSettings { s -> s.copy(container = OutputContainer.entries[idx]) } }
+                 Text(
+-                    "只换封装和扩展名，流仍 -c copy 不转码；MP4 启用 faststart。srt 字幕 / DTS 音频进 MP4 可能失败（明确报错，不静默丢轨），此类文件请改回 MKV 或原容器。",
++                    "Changes the container only, no re-encoding. If SRT or DTS fails in MP4, use MKV or the source format.",
+                     style = MaterialTheme.typography.labelSmall,
+                     color = BlExt.textSecondary,
+                 )
+                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                 SwitchRow(
+-                    title = "覆盖原文件",
+-                    subtitle = if (settings.overwrite) "成功后删除原文件，原地替换，目录不多副本"
+-                    else "输出到 CutVideos/ 子目录，原文件保留",
++                    title = "Overwrite original",
++                    subtitle = if (settings.overwrite) "Replaces the original after success"
++                    else "Save to CutVideos/, keep original",
+                     checked = settings.overwrite,
+                     onChange = { v -> vm.updateSettings { it.copy(overwrite = v) } },
+                     danger = settings.overwrite,
+                 )
+             }
+ 
+-            GroupLabel("扫描")
++            GroupLabel("Scanning")
+             SectionCard(title = null) {
+                 ChoiceField(
+-                    label = "结束时间超片长时",
+-                    options = listOf("按片尾截断", "跳过该文件"),
++                    label = "If end time is past video length",
++                    options = listOf("Stop at video end", "Skip the file"),
+                     selected = if (settings.truncateOverlong) 0 else 1,
+                 ) { idx -> vm.updateSettings { it.copy(truncateOverlong = idx == 0) } }
+                 Text(
+-                    "仅扫描所选目录下的视频文件，不包含子目录。开始时间超片长时一律跳过该文件。",
++                    "Scans this folder only, not subfolders. Files shorter than the start time are skipped.",
+                     style = MaterialTheme.typography.labelSmall,
+                     color = BlExt.textSecondary,
+                 )
+             }
+ 
+-            GroupLabel("预览")
++            GroupLabel("Preview")
+             SectionCard(title = null) {
+                 // 两种解码方式二选一：原“FFmpeg 硬解（-hwaccel mediacodec copyback）”
+                 // 已移除——单帧抽帧负载下 GOP 中间帧每帧显存拷回 + JNI 轮询，实测
+                 // 比软解更慢且 10-bit 颜色不可靠，硬件路线由 MediaCodec 直解取代。
+                 ChoiceField(
+-                    label = "缩略图解码方式",
+-                    options = listOf("FFmpeg 软解（默认）", "MediaCodec 直解（实验）"),
++                    label = "Thumbnail decoder",
++                    options = listOf("FFmpeg software (default)", "MediaCodec hardware (experimental)"),
+                     selected = if (settings.mcDecodeThumbs) 1 else 0,
+                 ) { idx ->
+                     vm.updateSettings { s -> s.copy(mcDecodeThumbs = idx == 1) }
+                 }
+                 Text(
+-                    "软解颜色最稳（默认）；直解绕开 FFmpeg 用系统硬解码器：10-bit 走 P010→8bit 转换、" +
+-                            "HDR 请求 tone-map，失败自动回退 FFmpeg 软解，结果可从下方诊断日志导出查看。",
++                    "Software gives the most reliable colours. Hardware uses the phone’s decoder," +
++                            "and falls back to software if it fails.",
+                     style = MaterialTheme.typography.labelSmall,
+                     color = BlExt.textSecondary,
+                 )
+             }
+ 
+-            GroupLabel("维护")
++            GroupLabel("Maintenance")
+             CacheSection(vm)
+         }
+     }
+@@ -160,7 +160,7 @@ private fun GroupLabel(text: String) {
+ 
+ /**
+  * 清除缓存卡片：展示当前磁盘缓存占用（缩略图 JPEG + Probe Room 缓存估算），
+- * 点击"清除缓存"清空 ThumbStore 内存 LruCache + 磁盘 thumbs/ffmpeg-thumb 临时目录 +
++ * 点击"Clear cache"清空 ThumbStore 内存 LruCache + 磁盘 thumbs/ffmpeg-thumb 临时目录 +
+  * ProbeStore Room 缓存（probe/keyframe/near 三表） + Probe 进程内 keyframeCache，
+  * 下次进入页面重新抽帧/探测。修复前的花屏画面在清缓存后会被删除重新抽。
+  *
+@@ -176,14 +176,14 @@ private fun CacheSection(vm: AppViewModel) {
+ 
+     SectionCard(title = null) {
+         Text(
+-            "磁盘缓存 ${Formats.size(cacheInfo.diskBytes)}（缩略图 ${cacheInfo.thumbFiles} 张" +
+-                    "${if (cacheInfo.roomRows > 0) " · 探测缓存 ${cacheInfo.roomRows} 行" else ""}）",
++            "Cache ${Formats.size(cacheInfo.diskBytes)} (thumbnails: ${cacheInfo.thumbFiles}" +
++                    "${if (cacheInfo.roomRows > 0) " · video info: ${cacheInfo.roomRows}" else ""}）",
+             style = MaterialTheme.typography.bodyMedium,
+             color = BlExt.textPrimary,
+         )
+         Text(
+-            "包含切点抽帧缩略图、媒体探测与关键帧缓存。清除后下次进入页面重新抽帧/探测" +
+-                    "（修复前的花屏画面会被删掉重新抽）。",
++            "Holds thumbnails and keyframe info. They are rebuilt after clearing" +
++                    ".",
+             style = MaterialTheme.typography.labelSmall,
+             color = BlExt.textSecondary,
+         )
+@@ -191,11 +191,11 @@ private fun CacheSection(vm: AppViewModel) {
+             onClick = { vm.clearCache() },
+             enabled = !clearing && (cacheInfo.diskBytes > 0 || cacheInfo.roomRows > 0),
+             modifier = Modifier.fillMaxWidth(),
+-        ) { Text(if (clearing) "清除中…" else "清除缓存") }
++        ) { Text(if (clearing) "Clearing…" else "Clear cache") }
+ 
+         cacheInfo.lastClearedAt?.let { ts ->
+             Text(
+-                "上次清除 ${Formats.timeAgo(ts)}",
++                "Last cleared ${Formats.timeAgo(ts)}",
+                 style = MaterialTheme.typography.labelSmall,
+                 color = BlExt.textSecondary,
+             )
+@@ -207,7 +207,7 @@ private fun CacheSection(vm: AppViewModel) {
+         )
+ 
+         Text(
+-            "诊断日志记录 ffmpeg 抽帧失败现场：命令、returnCode、stderr、源文件路径。",
++            "The log records thumbnail failures and file paths.",
+             style = MaterialTheme.typography.labelSmall,
+             color = BlExt.textSecondary,
+         )
+@@ -215,16 +215,16 @@ private fun CacheSection(vm: AppViewModel) {
+             onClick = { vm.exportDiagnostics() },
+             enabled = !exporting,
+             modifier = Modifier.fillMaxWidth(),
+-        ) { Text(if (exporting) "导出中…" else "导出诊断日志") }
++        ) { Text(if (exporting) "Exporting…" else "Export log") }
+ 
+         diagPath?.let { p ->
+             Text(
+-                "已导出：$p",
++                "Exported: $p",
+                 style = MaterialTheme.typography.labelSmall,
+                 color = MaterialTheme.colorScheme.secondary,
+             )
+             Text(
+-                "用文件管理器进 Movies/LosslessTrim/ 找到 .txt 分享给我",
++                "Find the .txt in Movies/LosslessTrim/ to share it",
+                 style = MaterialTheme.typography.labelSmall,
+                 color = BlExt.textSecondary,
+             )
