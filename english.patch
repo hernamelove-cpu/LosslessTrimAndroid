@@ -988,10 +988,18 @@ index 5cd20c7..0f46041 100644
                  _exportingDiag.value = false
              }
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt b/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt
-index ecd8347..4bd11fe 100644
+index ecd8347..222e185 100644
 --- a/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt
-@@ -292,12 +292,12 @@ fun VideoThumb(
+@@ -5,6 +5,7 @@ import android.graphics.SurfaceTexture
+ import android.media.MediaPlayer
+ import android.view.Surface
+ import android.view.TextureView
++import androidx.compose.foundation.horizontalScroll
+ import androidx.compose.foundation.Image
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+@@ -292,12 +293,12 @@ fun VideoThumb(
   *
   * 三态 UI（Loading / Loaded / Failed）：旧版只有 loaded / loading 两态，
   * 抽帧失败时 `bmp` 保持 null、`LaunchedEffect` 跑完一次不再重跑 → UI 永远卡
@@ -1006,7 +1014,7 @@ index ecd8347..4bd11fe 100644
   */
  @Composable
  fun FramePreview(
-@@ -362,8 +362,8 @@ fun FramePreview(
+@@ -362,8 +363,8 @@ fun FramePreview(
                      contentScale = ContentScale.Crop,
                      modifier = Modifier.fillMaxSize(),
                  )
@@ -1017,7 +1025,7 @@ index ecd8347..4bd11fe 100644
              }
          }
          Spacer(Modifier.height(4.dp))
-@@ -476,6 +476,35 @@ fun VideoPlayerPanel(
+@@ -476,6 +477,35 @@ fun VideoPlayerPanel(
          }
      }
  
@@ -1053,7 +1061,27 @@ index ecd8347..4bd11fe 100644
      fun togglePlay() {
          if (!prepared) return
          try {
-@@ -523,12 +552,12 @@ fun VideoPlayerPanel(
+@@ -494,7 +524,18 @@ fun VideoPlayerPanel(
+         // 画面
+         Box(
+             modifier = Modifier
+-                .fillMaxWidth()
++                .then(
++                    // Landscape: size by screen height so the video and buttons both fit
++                    if (androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
++                        android.content.res.Configuration.ORIENTATION_LANDSCAPE
++                    ) {
++                        Modifier.height(
++                            (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.5f).dp,
++                        )
++                    } else {
++                        Modifier.fillMaxWidth()
++                    },
++                )
+                 .aspectRatio(16f / 9f)
+                 .clip(MaterialTheme.shapes.medium)
+                 .background(Color.Black),
+@@ -523,12 +564,12 @@ fun VideoPlayerPanel(
              }
              if (loadError) {
                  Text(
@@ -1068,19 +1096,20 @@ index ecd8347..4bd11fe 100644
              } else {
                  // 当前播放位置（精确到毫秒）
                  Text(
-@@ -545,6 +574,24 @@ fun VideoPlayerPanel(
+@@ -545,6 +586,26 @@ fun VideoPlayerPanel(
          }
          Spacer(Modifier.height(8.dp))
          // 五按钮（图标版，播放居中）：上一关键帧 | 设置开始 | 播放/暂停 | 设置结束 | 下一关键帧
-+        androidx.compose.foundation.layout.Row {
++        androidx.compose.foundation.layout.Row(
++            Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
++        ) {
 +            listOf(1f, 2f, 2.5f).forEach { v ->
 +                val label = if (v == 2.5f) "2.5x" else "${v.toInt()}x"
 +                androidx.compose.material3.TextButton(onClick = { speed = v }) {
 +                    androidx.compose.material3.Text(if (v == speed) "[$label]" else label)
 +                }
 +            }
-+        }
-+        androidx.compose.material3.TextButton(onClick = {
++                androidx.compose.material3.TextButton(onClick = {
 +            // End is limited to the video length by the caller; start goes last so the playhead lands at 0
 +            onSetEnd(1e9)
 +            onSetStart(0.0)
@@ -1090,10 +1119,11 @@ index ecd8347..4bd11fe 100644
 +        androidx.compose.material3.TextButton(onClick = { previewRun++ }, enabled = prepared) {
 +            androidx.compose.material3.Text("Preview clip (A to B)")
 +        }
++        }
          Row(
              verticalAlignment = Alignment.CenterVertically,
              horizontalArrangement = Arrangement.spacedBy(6.dp),
-@@ -557,24 +604,24 @@ fun VideoPlayerPanel(
+@@ -557,24 +618,24 @@ fun VideoPlayerPanel(
                      doSeek(prev)
                  },
                  enabled = prepared && keyframes.isNotEmpty(),
@@ -1122,7 +1152,7 @@ index ecd8347..4bd11fe 100644
              // ⑤ 下一关键帧：只移动播放位置，不改切点
              FilledTonalIconButton(
                  onClick = {
-@@ -583,7 +630,7 @@ fun VideoPlayerPanel(
+@@ -583,7 +644,7 @@ fun VideoPlayerPanel(
                      doSeek(next)
                  },
                  enabled = prepared && keyframes.isNotEmpty(),
@@ -1720,10 +1750,10 @@ index b77986c..9855b46 100644
              style = MaterialTheme.typography.labelSmall,
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/SceneMap.kt b/app/src/main/java/com/xixka/losslesstrim/ui/SceneMap.kt
 new file mode 100644
-index 0000000..a2168b1
+index 0000000..8e8bbb7
 --- /dev/null
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/SceneMap.kt
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,115 @@
 +package com.xixka.losslesstrim.ui
 +
 +import android.graphics.Bitmap
@@ -1749,6 +1779,11 @@ index 0000000..a2168b1
 +@Composable
 +fun SceneMap(entry: VideoEntry, duration: Double, playhead: Double, onJump: (Double) -> Unit) {
 +    val context = LocalContext.current
++    // Read each time the video screen opens; switched off in Settings
++    val enabled = remember {
++        context.getSharedPreferences("extras", 0).getBoolean("scene_map", true)
++    }
++    if (!enabled) return
 +    // null = hidden. Otherwise (first second, seconds between pictures)
 +    var view by remember(entry.docUri) { mutableStateOf<Pair<Double, Double>?>(null) }
 +    var pictures by remember(entry.docUri) { mutableStateOf(listOf<Pair<Double, Bitmap?>>()) }
@@ -1813,8 +1848,29 @@ index 0000000..a2168b1
 +        }
 +    }
 +}
++
++@Composable
++fun SceneMapSetting() {
++    val context = LocalContext.current
++    val prefs = remember { context.getSharedPreferences("extras", 0) }
++    var on by remember { mutableStateOf(prefs.getBoolean("scene_map", true)) }
++    Row(
++        Modifier.fillMaxWidth().padding(8.dp),
++        horizontalArrangement = Arrangement.SpaceBetween,
++        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
++    ) {
++        Text("Scene map")
++        androidx.compose.material3.Switch(
++            checked = on,
++            onCheckedChange = {
++                on = it
++                prefs.edit().putBoolean("scene_map", it).apply()
++            },
++        )
++    }
++}
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/SettingsScreen.kt b/app/src/main/java/com/xixka/losslesstrim/ui/SettingsScreen.kt
-index 57cf5a7..6c02f45 100644
+index 57cf5a7..f326660 100644
 --- a/app/src/main/java/com/xixka/losslesstrim/ui/SettingsScreen.kt
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/SettingsScreen.kt
 @@ -51,13 +51,13 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
@@ -1833,7 +1889,7 @@ index 57cf5a7..6c02f45 100644
                      }
                  },
              )
-@@ -71,78 +71,78 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
+@@ -71,78 +71,80 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                  .padding(horizontal = 16.dp),
              verticalArrangement = Arrangement.spacedBy(4.dp),
          ) {
@@ -1904,6 +1960,8 @@ index 57cf5a7..6c02f45 100644
              }
  
 -            GroupLabel("预览")
++            SceneMapSetting()
++
 +            GroupLabel("Preview")
              SectionCard(title = null) {
                  // 两种解码方式二选一：原“FFmpeg 硬解（-hwaccel mediacodec copyback）”
@@ -1933,7 +1991,7 @@ index 57cf5a7..6c02f45 100644
              CacheSection(vm)
          }
      }
-@@ -160,7 +160,7 @@ private fun GroupLabel(text: String) {
+@@ -160,7 +162,7 @@ private fun GroupLabel(text: String) {
  
  /**
   * 清除缓存卡片：展示当前磁盘缓存占用（缩略图 JPEG + Probe Room 缓存估算），
@@ -1942,7 +2000,7 @@ index 57cf5a7..6c02f45 100644
   * ProbeStore Room 缓存（probe/keyframe/near 三表） + Probe 进程内 keyframeCache，
   * 下次进入页面重新抽帧/探测。修复前的花屏画面在清缓存后会被删除重新抽。
   *
-@@ -176,14 +176,14 @@ private fun CacheSection(vm: AppViewModel) {
+@@ -176,14 +178,14 @@ private fun CacheSection(vm: AppViewModel) {
  
      SectionCard(title = null) {
          Text(
@@ -1961,7 +2019,7 @@ index 57cf5a7..6c02f45 100644
              style = MaterialTheme.typography.labelSmall,
              color = BlExt.textSecondary,
          )
-@@ -191,11 +191,11 @@ private fun CacheSection(vm: AppViewModel) {
+@@ -191,11 +193,11 @@ private fun CacheSection(vm: AppViewModel) {
              onClick = { vm.clearCache() },
              enabled = !clearing && (cacheInfo.diskBytes > 0 || cacheInfo.roomRows > 0),
              modifier = Modifier.fillMaxWidth(),
@@ -1975,7 +2033,7 @@ index 57cf5a7..6c02f45 100644
                  style = MaterialTheme.typography.labelSmall,
                  color = BlExt.textSecondary,
              )
-@@ -207,7 +207,7 @@ private fun CacheSection(vm: AppViewModel) {
+@@ -207,7 +209,7 @@ private fun CacheSection(vm: AppViewModel) {
          )
  
          Text(
@@ -1984,7 +2042,7 @@ index 57cf5a7..6c02f45 100644
              style = MaterialTheme.typography.labelSmall,
              color = BlExt.textSecondary,
          )
-@@ -215,16 +215,16 @@ private fun CacheSection(vm: AppViewModel) {
+@@ -215,16 +217,16 @@ private fun CacheSection(vm: AppViewModel) {
              onClick = { vm.exportDiagnostics() },
              enabled = !exporting,
              modifier = Modifier.fillMaxWidth(),
