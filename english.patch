@@ -1,3 +1,45 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index f1e6c46..db2c6d0 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -7,7 +7,7 @@
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+     <!-- 直路径唯一管线：SAF(saf: 协议)只写描述符上 -movflags +faststart
+          收尾回移数据不可靠，部分设备产出缺 moov 的坏 MP4，SAF 数据通道已彻底
+-         移除。须授予"所有文件"权限后 ffmpeg 走普通文件 I/O；未授予时直接
++         移除。须授予"All files"权限后 ffmpeg 走普通文件 I/O；未授予时直接
+          报错引导授权（无回退通道）。无 INTERNET 权限：应用为纯本地工具，
+          无任何网络访问（更新需自行关注 GitHub Releases）。 -->
+     <uses-permission
+diff --git a/app/src/main/java/com/xixka/losslesstrim/MainApplication.kt b/app/src/main/java/com/xixka/losslesstrim/MainApplication.kt
+index db7579b..863e062 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/MainApplication.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/MainApplication.kt
+@@ -24,9 +24,9 @@ class MainApplication : Application() {
+         } catch (_: Exception) {
+         }
+         val ch = NotificationChannel(
+-            TrimService.CHANNEL_ID, "批量剪辑进度", NotificationManager.IMPORTANCE_LOW
++            TrimService.CHANNEL_ID, "Batch cutting progress", NotificationManager.IMPORTANCE_LOW
+         ).apply {
+-            description = "无损批量剪辑处理进度"
++            description = "Lossless batch cutting progress"
+             setShowBadge(false)
+         }
+         getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+diff --git a/app/src/main/java/com/xixka/losslesstrim/data/CacheDb.kt b/app/src/main/java/com/xixka/losslesstrim/data/CacheDb.kt
+index 57927c6..7ddf05e 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/data/CacheDb.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/data/CacheDb.kt
+@@ -369,7 +369,7 @@ object ProbeStore {
+                 StreamInfo(
+                     index = o.getInt("index"),
+                     codecType = o.optString("codecType", ""),
+-                    codecName = o.optString("codecName", "未知"),
++                    codecName = o.optString("codecName", "Unknown"),
+                     language = o.optString("language").takeIf { it.isNotEmpty() },
+                     title = o.optString("title").takeIf { it.isNotEmpty() },
+                     channels = if (o.has("channels")) o.getInt("channels") else null,
 diff --git a/app/src/main/java/com/xixka/losslesstrim/data/Models.kt b/app/src/main/java/com/xixka/losslesstrim/data/Models.kt
 index c16b166..e300b57 100644
 --- a/app/src/main/java/com/xixka/losslesstrim/data/Models.kt
@@ -41,8 +83,553 @@ index c16b166..e300b57 100644
  ) {
      val isSingleFile: Boolean get() = folderUri == null
      val baseName: String get() = name.substringBeforeLast('.', name)
+diff --git a/app/src/main/java/com/xixka/losslesstrim/data/Scanner.kt b/app/src/main/java/com/xixka/losslesstrim/data/Scanner.kt
+index 4ca2ccf..3435e52 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/data/Scanner.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/data/Scanner.kt
+@@ -29,7 +29,7 @@ data class ScanResult(
+  *
+  * 全直路径管线：File.list() 列目录 + 按绝对路径探测。ffmpeg-kit 的 saf:
+  * 描述符读在 fork 上有越界崩溃（"length=11; index=11"）且慢 1~2 个数量级，
+- * 已彻底移除 SAF 数据通道——未授予"所有文件"权限时不再静默降级，直接报错
++ * 已彻底移除 SAF 数据通道——未授予"All files"权限时不再静默降级，直接报错
+  * 引导授权（见 [StorageAccess.hasAllFilesAccess]）。条目 docUri 仍按 SAF
+  * 同构规则构造（[StorageAccess.buildChildUri]），逐文件覆盖参数以 docUri
+  * 为键的状态不受影响。
+@@ -71,22 +71,22 @@ object Scanner {
+         treeUri: Uri,
+         onProgress: (ScanProgress) -> Unit = {},
+     ): ScanResult = withContext(Dispatchers.IO) {
+-        // 未授予"所有文件"权限：直路径不可用，SAF 数据通道已移除，直接报错引导授权
++        // 未授予"All files"权限：直路径不可用，SAF 数据通道已移除，直接报错引导授权
+         if (!StorageAccess.hasAllFilesAccess(context)) {
+             return@withContext ScanResult(
+                 emptyList(), emptyList(),
+-                error = "未授予\u201c所有文件\u201d权限，无法读取文件（SAF 通道已移除，请到设置授权后重试）"
++                error = "Allow “All files” access to read files"
+             )
+         }
+         val root = StorageAccess.treeRootFile(context, treeUri)
+             ?: return@withContext ScanResult(
+                 emptyList(), emptyList(),
+-                error = "所选目录无法定位为本地存储路径（云盘/特殊位置不支持），请选择本机或 SD 卡目录"
++                error = "Choose a folder on this phone or SD card"
+             )
+         scanWithFileApi(context, treeUri, root, onProgress)
+             ?: ScanResult(
+                 emptyList(), emptyList(),
+-                error = "目录读取失败（存储离线或权限异常），请重新选择文件夹"
++                error = "Cannot read folder, choose it again"
+             )
+     }
+ 
+diff --git a/app/src/main/java/com/xixka/losslesstrim/ffmpeg/Probe.kt b/app/src/main/java/com/xixka/losslesstrim/ffmpeg/Probe.kt
+index 857ce34..15efa80 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/ffmpeg/Probe.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/ffmpeg/Probe.kt
+@@ -270,7 +270,7 @@ object Probe {
+      *
+      * SAF（saf:）数据通道已彻底移除：ffmpeg-kit fork 在其 SAF 参数构造/读取
+      * 路径上存在越界崩溃（"探测异常: length=N; index=N"）与慢速描述符读，
+-     * 未授予"所有文件"权限时直接报错引导授权，不再静默降级。
++     * 未授予"All files"权限时直接报错引导授权，不再静默降级。
+      */
+     suspend fun probeMedia(context: Context, uri: Uri): ProbeResult = withContext(Dispatchers.IO) {
+         // 失败原因分两类，提示分开：未授权（可去设置解决）与来源不可解析
+@@ -278,14 +278,14 @@ object Probe {
+         if (!com.xixka.losslesstrim.util.StorageAccess.hasAllFilesAccess(context)) {
+             ProbeResult(
+                 probeOk = false,
+-                error = "未授予\u201c所有文件\u201d权限（SAF 通道已移除），请到系统设置授权后重试"
++                error = "Allow “All files” access in system settings and retry"
+             )
+         } else {
+             val file = com.xixka.losslesstrim.util.StorageAccess.accessibleFile(context, uri)
+             if (file == null) {
+                 ProbeResult(
+                     probeOk = false,
+-                    error = "无法定位文件路径：该文件不在本机存储（云盘/第三方来源），请在选择器\u201c此设备\u201d中选择本机文件"
++                    error = "Choose a file stored on this phone"
+                 )
+             } else {
+                 // L2：Room 持久缓存（uri + 大小 + mtime 未变即视为同一文件）
+@@ -318,12 +318,12 @@ object Probe {
+             result = when {
+                 outcome.timedOut -> ProbeResult(
+                     probeOk = false,
+-                    error = "探测超时（读取过慢或文件损坏），可重试"
++                    error = "Reading timed out, retry"
+                 )
+ 
+                 !outcome.ok || outcome.output.isBlank() -> ProbeResult(
+                     probeOk = false,
+-                    error = tailOf(outcome.output.ifBlank { "ffprobe 无输出" }, 200)
++                    error = tailOf(outcome.output.ifBlank { "No ffprobe output" }, 200)
+                 )
+ 
+                 else -> parseMediaJson(outcome.output)
+@@ -334,7 +334,7 @@ object Probe {
+         // 平台 API 兜底：先 MediaMetadataRetriever（时长更宽容，moov 异常的 MP4
+         // 仍可拿到），再 MediaExtractor（stream 列表）。两条路径都失败才把
+         // 错误回退到 ffprobe 的（用户看到的是 ffprobe 报错信息）
+-        platformProbe(path) ?: result ?: ProbeResult(probeOk = false, error = "探测失败")
++        platformProbe(path) ?: result ?: ProbeResult(probeOk = false, error = "Read failed")
+     }
+ 
+     /**
+@@ -392,7 +392,7 @@ object Probe {
+             mmrResult != null -> {
+                 // 时长在但 stream 拿不到：标记"partial"——probeOk=true（让列表
+                 // 能识别时长+大小），但 streams=空会让 TrimService 在批量
+-                // 处理时直接判"未保留任何轨道"失败；AnalysisScreen 仍可打开
++                // 处理时直接判"No tracks selected"失败；AnalysisScreen 仍可打开
+                 // 看时长与文件名（无法选轨，UI 自然隐藏轨道区）
+                 val (durSec, _) = mmrResult
+                 ProbeResult(probeOk = true, durationSec = durSec, streams = emptyList())
+@@ -764,7 +764,7 @@ object Probe {
+             val format = root.optJSONObject("format")
+             var duration = format?.optString("duration")?.toDoubleOrNull()
+             val streamsArr = root.optJSONArray("streams") ?: return ProbeResult(
+-                probeOk = false, error = "无流信息"
++                probeOk = false, error = "No stream info"
+             )
+             val streams = ArrayList<StreamInfo>()
+             for (i in 0 until streamsArr.length()) {
+@@ -775,7 +775,7 @@ object Probe {
+                     StreamInfo(
+                         index = s.optInt("index", -1),
+                         codecType = s.optString("codec_type", ""),
+-                        codecName = s.optString("codec_name", "未知"),
++                        codecName = s.optString("codec_name", "Unknown"),
+                         language = tags?.optString("language")?.takeIf { it.isNotEmpty() },
+                         title = tags?.optString("title")?.takeIf { it.isNotEmpty() },
+                         channels = if (s.has("channels")) s.optInt("channels") else null,
+@@ -800,7 +800,7 @@ object Probe {
+                 }
+             }
+             if (duration == null || duration <= 0 || streams.isEmpty()) {
+-                ProbeResult(probeOk = false, error = "时长或流解析失败")
++                ProbeResult(probeOk = false, error = "Could not read duration or streams")
+             } else {
+                 ProbeResult(
+                     probeOk = true,
+@@ -811,7 +811,7 @@ object Probe {
+                 )
+             }
+         } catch (e: Exception) {
+-            ProbeResult(probeOk = false, error = "JSON 解析失败: ${e.message}")
++            ProbeResult(probeOk = false, error = "JSON error: ${e.message}")
+         }
+     }
+ 
+diff --git a/app/src/main/java/com/xixka/losslesstrim/trim/TrimController.kt b/app/src/main/java/com/xixka/losslesstrim/trim/TrimController.kt
+index 82d2e92..32b06e1 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/trim/TrimController.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/trim/TrimController.kt
+@@ -59,7 +59,7 @@ object TrimController {
+             running = true
+             // 与占位分离的启动信号：Service 不能再用 !running 判断是否启动队列——
+             // running 已被上面提前置 true，否则 runQueue 永远不会启动，服务挂着
+-            // "准备中…"通知空转，处理页一直停在"队列未在运行"
++            // "Preparing…"通知空转，处理页一直停在"队列未在运行"
+             startRequested = true
+         }
+         val intent = Intent(context, TrimService::class.java).setAction(TrimService.ACTION_START)
+diff --git a/app/src/main/java/com/xixka/losslesstrim/trim/TrimPlanner.kt b/app/src/main/java/com/xixka/losslesstrim/trim/TrimPlanner.kt
+index 132cddb..b5e92eb 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/trim/TrimPlanner.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/trim/TrimPlanner.kt
+@@ -17,7 +17,7 @@ object TrimPlanner {
+     /** 逻辑计划（不含关键帧对齐），用于列表状态与批量前校验 */
+     fun logicalPlan(entry: VideoEntry, s: AppSettings, o: PerFileOverride?): TrimPlan {
+         if (!entry.probe.probeOk) {
+-            return TrimPlan(ok = false, skipReason = "不可处理（${entry.probe.error ?: "元数据解析失败"}）")
++            return TrimPlan(ok = false, skipReason = "Cannot process (${entry.probe.error ?: "could not read info"})")
+         }
+         // streams 为空（ffprobe 严格失败 + platform 兜底只拿到时长：moov atom
+         // not found / 私有 codec_tag 异常）由 TrimService.processJob 1b 段处理
+@@ -30,7 +30,7 @@ object TrimPlanner {
+                 val head = (o?.headSec ?: 0.0).coerceAtLeast(0.0)
+                 val tail = (o?.tailSec ?: 0.0).coerceAtLeast(0.0)
+                 if (head + tail >= dur) {
+-                    TrimPlan(ok = false, skipReason = "剪完将为空（片头${head}s + 片尾${tail}s ≥ 总时长）")
++                    TrimPlan(ok = false, skipReason = "Nothing would be left (start ${head}s + end ${tail}s ≥ length)")
+                 } else {
+                     TrimPlan(ok = true, requestedStart = head, requestedEnd = dur - tail,
+                         actualStart = head, actualEnd = dur - tail)
+@@ -43,15 +43,15 @@ object TrimPlanner {
+                 val start = if (rawStart < 0) 0.0 else rawStart
+                 val end = if (rawEnd < 0) dur else rawEnd
+                 if (start >= end) {
+-                    TrimPlan(ok = false, skipReason = "参数非法：开始 ≥ 结束")
++                    TrimPlan(ok = false, skipReason = "Invalid: start ≥ end")
+                 } else if (dur <= start) {
+-                    TrimPlan(ok = false, skipReason = "区间起点超出片长")
++                    TrimPlan(ok = false, skipReason = "Start is past the video length")
+                 } else if (end > dur) {
+                     if (s.truncateOverlong) {
+                         TrimPlan(ok = true, requestedStart = start, requestedEnd = dur,
+                             actualStart = start, actualEnd = dur, truncated = true)
+                     } else {
+-                        TrimPlan(ok = false, skipReason = "区间终点超出片长（设置为跳过）")
++                        TrimPlan(ok = false, skipReason = "End is past the video length (set to skip)")
+                     }
+                 } else {
+                     TrimPlan(ok = true, requestedStart = start, requestedEnd = end,
+@@ -71,7 +71,7 @@ object TrimPlanner {
+         val aEnd = align(base.requestedEnd, keyframes, isEnd = true, strategy = s.alignment)
+             .coerceIn(0.0, dur)
+         return if (aEnd - aStart <= 0.05) {
+-            base.copy(ok = false, skipReason = "关键帧对齐后区间为空（GOP 过长或切点过近）")
++            base.copy(ok = false, skipReason = "Nothing left after keyframe alignment")
+         } else {
+             base.copy(actualStart = aStart, actualEnd = aEnd)
+         }
+diff --git a/app/src/main/java/com/xixka/losslesstrim/trim/TrimService.kt b/app/src/main/java/com/xixka/losslesstrim/trim/TrimService.kt
+index c8f5895..9971616 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/trim/TrimService.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/trim/TrimService.kt
+@@ -44,7 +44,7 @@ import kotlin.math.abs
+ /**
+  * 前台服务：串行执行无损剪辑队列。
+  * 流程：ffprobe 关键帧 → 计算对齐切点 → ffmpeg -c copy 写 .part → 成功后删原文件并重命名。
+- * 全直路径 I/O：须已授予"所有文件"权限，ffmpeg 直接读写真实路径（faststart
++ * 全直路径 I/O：须已授予"All files"权限，ffmpeg 直接读写真实路径（faststart
+  * 可靠）；SAF(saf:) 通道已移除，路径不可定位直接失败并提示。
+  */
+ class TrimService : Service() {
+@@ -274,10 +274,10 @@ class TrimService : Service() {
+             val keptVideo = probe.streams.filter { it.isVideo && it.index in kept }
+             val rotated = keptVideo.any { ((it.rotation ?: 0) % 360 + 360) % 360 != 0 }
+             if (rotated && target.muxer == "matroska") {
+-                w += "源含旋转元数据，部分播放器不识别 MKV 旋转标记可能横屏显示；如遇此问题建议 MP4 输出"
++                w += "Rotated video: some players ignore this in MKV. Try MP4 output"
+             }
+             if (keptVideo.any { it.isDolbyVision }) {
+-                w += "源为 Dolby Vision，非 DV 设备播放可能偏色/黑屏（内容无损保留原样）"
++                w += "Dolby Vision: colours may look wrong on other devices"
+             }
+             return w
+         }
+@@ -305,15 +305,15 @@ class TrimService : Service() {
+         ): List<String> {
+             val issues = ArrayList<String>()
+             when {
+-                start == null -> issues += "起始时间未知"
++                start == null -> issues += "Unknown start time"
+                 start < -startToleranceSec || start > startToleranceSec ->
+-                    issues += "起点未归零(start=${Formats.secs3(start)}s)"
++                    issues += "Start not at zero (start=${Formats.secs3(start)}s)"
+             }
+             if (dur == null || abs(dur - expectedDurSec) > DURATION_TOLERANCE_SEC) {
+-                issues += "时长异常(${dur?.let { Formats.secs3(it) } ?: "?"}s，期望约${Formats.secs3(expectedDurSec)}s)"
++                issues += "Wrong duration (${dur?.let { Formats.secs3(it) } ?: "?"}s, expected ${Formats.secs3(expectedDurSec)}s)"
+             }
+-            if (videoKept && !hasVideo) issues += "输出缺少视频流"
+-            if (audioKept && !hasAudio) issues += "输出缺少音频流"
++            if (videoKept && !hasVideo) issues += "Output has no video"
++            if (audioKept && !hasAudio) issues += "Output has no audio"
+             return issues
+         }
+ 
+@@ -391,14 +391,14 @@ class TrimService : Service() {
+             if (sv != null && sa != null && ov != null && oa != null) {
+                 val drift = (oa - ov) - (sa - sv)
+                 if (abs(drift) > SYNC_DRIFT_TOLERANCE_SEC) {
+-                    issues += "音视频不同步(drift=${Formats.secs3(drift)}s)"
++                    issues += "Audio/video out of sync (drift=${Formats.secs3(drift)}s)"
+                 }
+             }
+             val sub = samples.outSubtitlePts
+             if (sub != null) {
+                 val hi = (ov ?: 0.0) + expectedDurSec + SUBTITLE_WINDOW_TOLERANCE_SEC
+                 if (sub < -SUBTITLE_WINDOW_TOLERANCE_SEC || sub > hi) {
+-                    issues += "字幕时间轴异常(start=${Formats.secs3(sub)}s)"
++                    issues += "Subtitle timing error (start=${Formats.secs3(sub)}s)"
+                 }
+             }
+             return issues
+@@ -483,7 +483,7 @@ class TrimService : Service() {
+                     serviceScope.launch { runQueue() }
+                 } else if (!TrimController.running) {
+                     // 防御：无待启动请求且无队列在跑（重复投递/启动失败回滚后的
+-                    // 残留投递），撤前台通知直接退出，避免"准备中…"僵尸通知
++                    // 残留投递），撤前台通知直接退出，避免"Preparing…"僵尸通知
+                     stopForeground(STOP_FOREGROUND_REMOVE)
+                     stopSelf()
+                 }
+@@ -499,16 +499,16 @@ class TrimService : Service() {
+ 
+     private fun createChannel() {
+         val ch = NotificationChannel(
+-            CHANNEL_ID, "批量剪辑进度", NotificationManager.IMPORTANCE_LOW
++            CHANNEL_ID, "Batch cutting progress", NotificationManager.IMPORTANCE_LOW
+         ).apply {
+-            description = "无损批量剪辑处理进度"
++            description = "Lossless batch cutting progress"
+             setShowBadge(false)
+         }
+         getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+     }
+ 
+     private fun startAsForeground() {
+-        val n = buildNotification(0, 0, "准备中…", 0f, "")
++        val n = buildNotification(0, 0, "Preparing…", 0f, "")
+         if (Build.VERSION.SDK_INT >= 29) {
+             startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+         } else {
+@@ -522,7 +522,7 @@ class TrimService : Service() {
+             Intent(this, TrimService::class.java).setAction(ACTION_CANCEL),
+             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+         )
+-        val title = if (total > 0) "无损批量剪辑 ${done.coerceAtMost(total)}/$total" else "无损批量剪辑"
++        val title = if (total > 0) "Cutting ${done.coerceAtMost(total)}/$total" else "Lossless batch cutter"
+         val text = buildString {
+             append(name)
+             if (speed.isNotEmpty()) append("  ").append(speed)
+@@ -539,7 +539,7 @@ class TrimService : Service() {
+                 if (total > 0) setProgress(total, done.coerceAtMost(total), false)
+                 else setProgress(0, 0, true)
+             }
+-            .addAction(0, "取消", cancelIntent)
++            .addAction(0, "Cancel", cancelIntent)
+             .build()
+     }
+ 
+@@ -603,7 +603,7 @@ class TrimService : Service() {
+                             plan = TrimPlanner.logicalPlan(job.entry, job.settings, job.override),
+                             outcome = Outcome.FAILED,
+                             origSize = job.entry.sizeBytes,
+-                            reason = "内部错误：${e.javaClass.simpleName}: ${e.message}",
++                            reason = "Internal error: ${e.javaClass.simpleName}: ${e.message}",
+                         )
+                     }
+                     results += res
+@@ -622,7 +622,7 @@ class TrimService : Service() {
+                             plan = TrimPlanner.logicalPlan(jobs[j].entry, jobs[j].settings, jobs[j].override),
+                             outcome = Outcome.CANCELLED,
+                             origSize = jobs[j].entry.sizeBytes,
+-                            reason = "已取消（未处理）",
++                            reason = "Cancelled (not processed)",
+                         )
+                     }
+                 }
+@@ -657,12 +657,12 @@ class TrimService : Service() {
+         // 1b. 容器解析受限：ffprobe 严格失败 + platform 兜底拿到时长但拿不到
+         //     stream 列表（典型：moov atom not found / 私有 codec_tag 异常）—
+         //     列表页能识别（看到时长+大小），但剪辑侧没法逐轨 -map，提前判
+-        //     失败并给个比"未保留任何轨道"更准的提示（用户可去桌面 ffmpeg
++        //     失败并给个比"No tracks selected"更准的提示（用户可去桌面 ffmpeg
+         //     重新 mux 后再来）
+         if (entry.probe.streams.isEmpty()) {
+             return FileResult(
+                 entry, logical, Outcome.FAILED, entry.sizeBytes,
+-                reason = "容器解析受限（${entry.probe.error ?: "ffprobe 失败"}），可尝试桌面 ffmpeg 重新封装后再处理",
++                reason = "Cannot read this file (${entry.probe.error ?: "ffprobe failed"})",
+             )
+         }
+ 
+@@ -689,14 +689,14 @@ class TrimService : Service() {
+         val target = Containers.resolve(s.container, entry.ext)
+             ?: return FileResult(
+                 entry, plan, Outcome.FAILED, entry.sizeBytes,
+-                reason = "不支持的容器 .${entry.ext}，请改用 MP4/MKV 输出"
++                reason = ".${entry.ext} is not supported, choose MP4/MKV output"
+             )
+ 
+         // 轨道映射（按勾选逐轨 -map 0:i）
+         val dropped = job.override?.droppedStreams ?: emptySet()
+         val kept = entry.probe.streams.map { it.index }.filter { it !in dropped }
+         if (kept.isEmpty()) {
+-            return FileResult(entry, plan, Outcome.FAILED, entry.sizeBytes, reason = "未保留任何轨道")
++            return FileResult(entry, plan, Outcome.FAILED, entry.sizeBytes, reason = "No tracks selected")
+         }
+         // 用户指定的默认音轨/字幕轨（全局流索引）；null 表示走兜底逻辑
+         val defAudio = job.override?.defaultAudioIndex
+@@ -712,7 +712,7 @@ class TrimService : Service() {
+         ) {
+             return FileResult(
+                 entry, plan, Outcome.SKIPPED, entry.sizeBytes,
+-                reason = "全片保留、未丢轨道且容器不变，无需处理"
++                reason = "Nothing to change"
+             )
+         }
+ 
+@@ -721,7 +721,7 @@ class TrimService : Service() {
+         val inParam = entry.filePath?.let { File(it).takeIf { f -> f.exists() }?.absolutePath }
+             ?: return FileResult(
+                 entry, plan, Outcome.FAILED, entry.sizeBytes,
+-                reason = "无法定位源文件路径（未授予\u201c所有文件\u201d权限？SAF 通道已移除，授权后请重扫）"
++                reason = "File path not found. Allow “All files” access and rescan"
+             )
+ 
+         // ---- 单文件模式：另存目标 ----
+@@ -736,12 +736,12 @@ class TrimService : Service() {
+             val outFile = StorageAccess.writableTarget(this, job.outputUri)
+                 ?: return FileResult(
+                     entry, plan, Outcome.FAILED, entry.sizeBytes,
+-                    reason = "另存目标无法定位为本地路径（未授权或非本地存储），SAF 通道已移除"
++                    reason = "Save location must be on this device"
+                 )
+             val partFile = outFile.parentFile?.let { File(it, outFile.name + ".part") }
+                 ?: return FileResult(
+                     entry, plan, Outcome.FAILED, entry.sizeBytes,
+-                    reason = "另存目标目录异常，无法写入临时文件"
++                    reason = "Cannot write to the save folder"
+                 )
+             if (partFile.exists()) partFile.delete()
+ 
+@@ -749,11 +749,11 @@ class TrimService : Service() {
+             val rc = run.session?.returnCode
+             if (rc == null) {
+                 partFile.delete()
+-                return FileResult(entry, plan, Outcome.FAILED, entry.sizeBytes, reason = "ffmpeg 会话异常结束")
++                return FileResult(entry, plan, Outcome.FAILED, entry.sizeBytes, reason = "FFmpeg stopped unexpectedly")
+             }
+             if (rc.isValueCancel || TrimController.cancelRequested) {
+                 partFile.delete()
+-                return FileResult(entry, plan, Outcome.CANCELLED, entry.sizeBytes, reason = "已取消（原文件未动）")
++                return FileResult(entry, plan, Outcome.CANCELLED, entry.sizeBytes, reason = "Cancelled (original untouched)")
+             }
+             if (!rc.isValueSuccess) {
+                 partFile.delete()
+@@ -766,7 +766,7 @@ class TrimService : Service() {
+                 partFile.delete()
+                 return FileResult(
+                     entry, plan, Outcome.FAILED, entry.sizeBytes,
+-                    reason = "输出校验失败（${issues.firstOrNull() ?: "空文件"}），请重试"
++                    reason = "Output check failed (${issues.firstOrNull() ?: "empty file"}), retry"
+                 )
+             }
+             // 终检通过：同目录 rename(2) 原子替换目标（CreateDocument 给出的
+@@ -775,14 +775,14 @@ class TrimService : Service() {
+                 partFile.delete()
+                 return FileResult(
+                     entry, plan, Outcome.FAILED, entry.sizeBytes,
+-                    reason = "另存目标替换失败（IO 错误），请重试"
++                    reason = "Could not replace the file, retry"
+                 )
+             }
+             publishRunning(idx + 1, total, entry.name, 1f, "")
+             refreshMediaStore(outFile.absolutePath)
+             return FileResult(
+                 entry, plan, Outcome.SUCCESS, entry.sizeBytes, newSize,
+-                reason = "已另存为新文件",
++                reason = "Saved as a new file",
+                 warnings = timelineWarnings(entry.probe, kept, target),
+             )
+         }
+@@ -790,11 +790,11 @@ class TrimService : Service() {
+         // ---- 目录模式：输出目录（直路径）与目标文件名 ----
+         // SAF 输出管线已移除：输出目录必须能定位为本地路径，否则直接失败。
+         val inDirFile = StorageAccess.accessibleFile(this, entry.folderUri ?: return FileResult(
+-            entry, plan, Outcome.FAILED, entry.sizeBytes, reason = "缺少目录信息"
++            entry, plan, Outcome.FAILED, entry.sizeBytes, reason = "Folder info missing"
+         ))?.takeIf { it.isDirectory }
+             ?: return FileResult(
+                 entry, plan, Outcome.FAILED, entry.sizeBytes,
+-                reason = "输出目录无法定位为本地路径（未授权或非本地存储），SAF 通道已移除"
++                reason = "Output folder must be on this device"
+             )
+         val outDirFile: File
+         val finalName: String
+@@ -805,7 +805,7 @@ class TrimService : Service() {
+             outDirFile = ensureCutDir(inDirFile)
+                 ?: return FileResult(
+                     entry, plan, Outcome.FAILED, entry.sizeBytes,
+-                    reason = "无法创建/访问 CutVideos 子目录"
++                    reason = "Cannot create CutVideos folder"
+                 )
+             finalName = "${entry.baseName}.${target.ext}"
+         }
+@@ -822,11 +822,11 @@ class TrimService : Service() {
+         val rc = session?.returnCode
+         if (rc == null) {
+             partFile.delete()
+-            return FileResult(entry, plan, Outcome.FAILED, entry.sizeBytes, reason = "ffmpeg 会话异常结束")
++            return FileResult(entry, plan, Outcome.FAILED, entry.sizeBytes, reason = "FFmpeg stopped unexpectedly")
+         }
+         if (rc.isValueCancel || TrimController.cancelRequested) {
+             partFile.delete()
+-            return FileResult(entry, plan, Outcome.CANCELLED, entry.sizeBytes, reason = "已取消（原文件未动）")
++            return FileResult(entry, plan, Outcome.CANCELLED, entry.sizeBytes, reason = "Cancelled (original untouched)")
+         }
+         if (!rc.isValueSuccess) {
+             partFile.delete()
+@@ -839,7 +839,7 @@ class TrimService : Service() {
+             partFile.delete()
+             return FileResult(
+                 entry, plan, Outcome.FAILED, entry.sizeBytes,
+-                reason = "输出校验失败（${timelineIssues.joinToString("；")}），请重试"
++                reason = "Output check failed (${timelineIssues.joinToString("; ")}), retry"
+             )
+         }
+ 
+@@ -858,7 +858,7 @@ class TrimService : Service() {
+                     partFile.delete()
+                     return FileResult(
+                         entry, plan, Outcome.FAILED, entry.sizeBytes,
+-                        reason = "无法备份原片（此目录不支持改名），已跳过，原文件未动"
++                        reason = "Cannot back up original, skipped"
+                     )
+                 }
+             }
+@@ -872,7 +872,7 @@ class TrimService : Service() {
+                     partFile.delete()
+                     return FileResult(
+                         entry, plan, Outcome.FAILED, entry.sizeBytes,
+-                        reason = "无法移走旧成片 ${finalFile.name}（目录不支持改名），已跳过，原文件与旧成片未动"
++                        reason = "Cannot move old output ${finalFile.name}, skipped"
+                     )
+                 }
+             }
+@@ -883,7 +883,7 @@ class TrimService : Service() {
+             displacedFile?.renameTo(finalFile)
+             return FileResult(
+                 entry, plan, Outcome.FAILED, entry.sizeBytes,
+-                reason = "输出替换失败（数据完整保留在 ${partFile.name}，可手动改名）"
++                reason = "Replace failed. Your data is in ${partFile.name}"
+             )
+         }
+ 
+@@ -898,7 +898,7 @@ class TrimService : Service() {
+             displacedFile?.renameTo(finalFile)   // 还原旧成片
+             return FileResult(
+                 entry, plan, Outcome.FAILED, entry.sizeBytes,
+-                reason = "输出校验失败（${finalProbe.error ?: "字节数不一致"}）${if (backupFile != null) "，已回滚为原文件" else ""}，请重试"
++                reason = "Output check failed (${finalProbe.error ?: "size mismatch"})${if (backupFile != null) ", original restored" else ""}, retry"
+             )
+         }
+         // 校验通过，才允许删除备份与残留
+@@ -1029,7 +1029,7 @@ class TrimService : Service() {
+         target: OutputTarget,
+     ): List<String> {
+         val probe = Probe.probeMediaPath(path)
+-        if (!probe.probeOk) return listOf("输出无法解析（${probe.error ?: "?"}）")
++        if (!probe.probeOk) return listOf("Cannot read output (${probe.error ?: "?"})")
+         val videoKept = entry.probe.streams.any { it.isVideo && it.index in kept }
+         val audioKept = entry.probe.streams.any { it.isAudio && it.index in kept }
+         val subKept = entry.probe.streams.any { it.isSubtitle && it.index in kept }
+@@ -1076,7 +1076,7 @@ class TrimService : Service() {
+         // session.allLogsAsString 只有残缺片段），回退到会话自带日志
+         val logs = SessionBridge.takeDoneLogs(session.sessionId)
+             ?: session.allLogsAsString
+-            ?: return "ffmpeg 失败（无日志）"
++            ?: return "FFmpeg failed (no log)"
+         val lines = logs.lines()
+             .map { it.trim() }
+             .filter { it.isNotEmpty() && !it.startsWith("[info]", true) }
+@@ -1087,7 +1087,7 @@ class TrimService : Service() {
+         }
+         val picked = (interesting.ifEmpty { lines.takeLast(4) }).takeLast(4)
+         val reason = picked.joinToString(" | ").take(400)
+-        return reason.ifEmpty { "ffmpeg 失败（返回码 ${session.returnCode?.value}）" }
++        return reason.ifEmpty { "FFmpeg failed (code ${session.returnCode?.value})" }
+     }
+ 
+     /**
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt b/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
-index 04c4e75..e37e56f 100644
+index 04c4e75..025bfda 100644
 --- a/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
 @@ -175,7 +175,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
@@ -54,7 +641,7 @@ index 04c4e75..e37e56f 100644
                      }
                  },
              )
-@@ -222,7 +222,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -222,11 +222,12 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                          trackColor = BlSurfaceVariant,
                      )
                      Text(
@@ -63,10 +650,16 @@ index 04c4e75..e37e56f 100644
                          style = MaterialTheme.typography.bodySmall,
                          color = BlExt.textSecondary,
                      )
-@@ -237,13 +237,14 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+                 }
++                ZoomBox(if (dur > 0) (playheadSec / dur).toFloat() else 0f) {
+                 TimelineBar(
+                     dur = dur,
+                     reqStart = plan.requestedStart,
+@@ -237,13 +238,15 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      onDragPoint = { isStart, t -> onDragPoint(isStart, t) },
                      onSeek = { t -> seekReq = (t * 1000).toLong() },
                  )
++                }
 +                PartsCard(entry, plan.requestedStart, plan.requestedEnd)
                  if (settings.mode == TrimMode.HEAD_TAIL) {
                      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -79,7 +672,7 @@ index 04c4e75..e37e56f 100644
                              isError = (Formats.parseSeconds(headText) ?: -1.0) < 0,
                              modifier = Modifier.weight(1f),
                          )
-@@ -251,7 +252,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -251,7 +254,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              value = tailText,
                              onValueChange = { tailText = it },
                              onStep = { d -> tailText = stepSeconds(Formats.parseSeconds(tailText), d) },
@@ -88,7 +681,7 @@ index 04c4e75..e37e56f 100644
                              isError = (Formats.parseSeconds(tailText) ?: -1.0) < 0,
                              modifier = Modifier.weight(1f),
                          )
-@@ -262,7 +263,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -262,7 +265,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              value = startText,
                              // 分:秒口径同样取整：滤掉小数点，保留 -1/冒号语法
                              onValueChange = { startText = it.filter { c -> c != '.' } },
@@ -97,7 +690,7 @@ index 04c4e75..e37e56f 100644
                              singleLine = true,
                              isError = Formats.parseTime(startText) == null || start >= end,
                              modifier = Modifier.weight(1f),
-@@ -270,7 +271,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -270,7 +273,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                          OutlinedTextField(
                              value = endText,
                              onValueChange = { endText = it.filter { c -> c != '.' } },
@@ -106,7 +699,7 @@ index 04c4e75..e37e56f 100644
                              singleLine = true,
                              isError = Formats.parseTime(endText) == null || start >= end,
                              modifier = Modifier.weight(1f),
-@@ -305,15 +306,15 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -305,15 +308,15 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                          // 3) 避免与 ffprobe 全量扫描并发抢 IO/CPU。
                          // 探测失败（空列表）也算"结束"，此时按未对齐切点只抽一次。
                          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -125,7 +718,7 @@ index 04c4e75..e37e56f 100644
                                  timeLabel = "${Formats.clockMs(plan.actualStart)}(${if (dS >= 0) "+" else ""}${String.format(Locale.US, "%.1f", dS)}s)",
                                  identity = entry.sizeBytes.toString(),
                                  modifier = Modifier.weight(1f),
-@@ -322,7 +323,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -322,7 +325,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              FramePreview(
                                  uri = entry.docUri,
                                  tSec = endFrameSec,
@@ -134,7 +727,7 @@ index 04c4e75..e37e56f 100644
                                  timeLabel = "${Formats.clockMs(plan.actualEnd)}(${if (dE >= 0) "+" else ""}${String.format(Locale.US, "%.1f", dE)}s)",
                                  identity = entry.sizeBytes.toString(),
                                  modifier = Modifier.weight(1f),
-@@ -336,10 +337,10 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -336,10 +339,10 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      if ((keyframes != null && kfs.isEmpty()) || plan.truncated) {
                          Text(
                              buildString {
@@ -147,7 +740,7 @@ index 04c4e75..e37e56f 100644
                                  }
                              },
                              style = MaterialTheme.typography.labelSmall,
-@@ -348,7 +349,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -348,7 +351,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      }
                  } else {
                      Text(
@@ -156,7 +749,7 @@ index 04c4e75..e37e56f 100644
                          style = MaterialTheme.typography.bodySmall,
                          color = MaterialTheme.colorScheme.error,
                      )
-@@ -357,8 +358,8 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -357,8 +360,8 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
  
              // ---------- 轨道 ----------
              SectionCard(
@@ -167,7 +760,7 @@ index 04c4e75..e37e56f 100644
              ) {
                  entry.probe.streams.forEach { s ->
                      val kept = s.index !in dropped
-@@ -404,20 +405,20 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -404,20 +407,20 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              // 第二行：标题/比特率/采样率等扩展属性（有则展示，无则不占行）
                              val extras = buildList {
                                  // 源文件里被标 default 的轨（未手动选默认时的跟随对象）
@@ -194,7 +787,7 @@ index 04c4e75..e37e56f 100644
                                  }
                              }
                              if (extras.isNotEmpty()) {
-@@ -429,7 +430,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -429,7 +432,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              }
                              if (s.isCover) {
                                  Text(
@@ -203,7 +796,7 @@ index 04c4e75..e37e56f 100644
                                      style = MaterialTheme.typography.labelSmall,
                                      color = BlExt.textSecondary,
                                  )
-@@ -462,7 +463,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -462,7 +465,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                                      },
                                  )
                                  Text(
@@ -212,7 +805,7 @@ index 04c4e75..e37e56f 100644
                                      style = MaterialTheme.typography.labelSmall,
                                      color = if (isDefault) MaterialTheme.colorScheme.secondary else BlExt.textSecondary,
                                  )
-@@ -472,7 +473,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -472,7 +475,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                  }
                  if (dropped.isNotEmpty()) {
                      Text(
@@ -221,7 +814,7 @@ index 04c4e75..e37e56f 100644
                          style = MaterialTheme.typography.labelSmall,
                          color = MaterialTheme.colorScheme.error,
                      )
-@@ -515,12 +516,12 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -515,12 +518,12 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      },
                      enabled = plan.ok && (settings.mode == TrimMode.HEAD_TAIL || intervalValid),
                      modifier = Modifier.weight(1f),
@@ -236,7 +829,7 @@ index 04c4e75..e37e56f 100644
                  }
              }
              // 目录模式下：把本片的剪辑参数（含丢弃轨道）应用到全部视频
-@@ -544,9 +545,9 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -544,9 +547,9 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      },
                      modifier = Modifier.fillMaxWidth(),
                      enabled = plan.ok && (settings.mode == TrimMode.HEAD_TAIL || intervalValid),
@@ -248,7 +841,7 @@ index 04c4e75..e37e56f 100644
                      style = MaterialTheme.typography.labelSmall,
                      color = BlExt.textSecondary,
                  )
-@@ -593,8 +594,8 @@ private fun SecondsStepperField(
+@@ -593,8 +596,8 @@ private fun SecondsStepperField(
                  Modifier.width(28.dp),
                  horizontalAlignment = Alignment.CenterHorizontally,
              ) {
@@ -259,7 +852,7 @@ index 04c4e75..e37e56f 100644
              }
          },
          modifier = modifier,
-@@ -805,7 +806,7 @@ fun TimelineBar(
+@@ -805,7 +808,7 @@ fun TimelineBar(
                      paint.color = android.graphics.Color.WHITE
                      paint.isFakeBoldText = true
                      drawContext.canvas.nativeCanvas.drawText(
@@ -268,7 +861,7 @@ index 04c4e75..e37e56f 100644
                          (rs + re) / 2f, cy, paint,
                      )
                      paint.isFakeBoldText = false
-@@ -850,7 +851,7 @@ fun TimelineBar(
+@@ -850,7 +853,7 @@ fun TimelineBar(
                  color = BlExt.textPrimary,
              )
              Text(
@@ -277,7 +870,7 @@ index 04c4e75..e37e56f 100644
                  style = MaterialTheme.typography.labelSmall,
                  color = BlExt.textSecondary,
              )
-@@ -874,7 +875,7 @@ private fun ThumbPendingPlaceholder(label: String, modifier: Modifier = Modifier
+@@ -874,7 +877,7 @@ private fun ThumbPendingPlaceholder(label: String, modifier: Modifier = Modifier
                  .background(BlSurfaceVariant),
              contentAlignment = Alignment.Center,
          ) {
@@ -286,8 +879,73 @@ index 04c4e75..e37e56f 100644
          }
          Spacer(Modifier.height(4.dp))
          Text(label, style = MaterialTheme.typography.labelSmall)
+diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/AppViewModel.kt b/app/src/main/java/com/xixka/losslesstrim/ui/AppViewModel.kt
+index 5cd20c7..0f46041 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/ui/AppViewModel.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/ui/AppViewModel.kt
+@@ -169,7 +169,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
+             val free = DocUtils.freeBytesOfTree(treeUri) ?: return@combine null
+             val need = (basis * 1.1).toLong()
+             if (free < need) {
+-                "剩余空间可能不足：约需 ${Formats.size(need)}，当前可用 ${Formats.size(free)}"
++                "Low space: need ${Formats.size(need)}, free ${Formats.size(free)}"
+             } else null
+         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+ 
+@@ -230,13 +230,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
+                 )
+                 _files.value = listOf(entry)
+                 _scanMsg.value = if (probe.probeOk) {
+-                    "单文件：$name"
++                    "Single file: $name"
+                 } else {
+-                    "该文件不可处理（${probe.error ?: "解析失败"}）"
++                    "Cannot process this file (${probe.error ?: "read failed"})"
+                 }
+             } catch (e: Exception) {
+                 _files.value = emptyList()
+-                _scanMsg.value = "读取失败：${e.message}"
++                _scanMsg.value = "Read failed: ${e.message}"
+             } finally {
+                 _scanning.value = false
+             }
+@@ -261,20 +261,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
+                 _scanMsg.value = when {
+                     // 致命错误（未授权/目录不可达）：直接展示，不进入常规统计文案
+                     result.error != null -> result.error
+-                    list.isEmpty() -> "该文件夹里没有找到视频文件"
++                    list.isEmpty() -> "No videos in this folder"
+                     else -> {
+                         val bad = list.count { !it.probe.probeOk }
+-                        val base = if (bad > 0) "共 ${list.size} 个视频，其中 $bad 个不可处理"
+-                        else "共 ${list.size} 个视频"
++                        val base = if (bad > 0) "${list.size} videos, $bad cannot be processed"
++                        else "${list.size} videos"
+                         // 处理队列还在跑时目录正被改写（覆盖/改名/临时文件），本次
+                         // 扫描结果可能不完整，提示结束后重扫而不是让用户误判
+-                        if (TrimController.running) "$base（处理进行中，结束后请重扫）" else base
++                        if (TrimController.running) "$base (processing, rescan afterwards)" else base
+                     }
+                 }
+             } catch (e: Exception) {
+                 _files.value = emptyList()
+                 _orphans.value = emptyList()
+-                _scanMsg.value = "扫描失败：${e.message}"
++                _scanMsg.value = "Scan failed: ${e.message}"
+             } finally {
+                 _scanning.value = false
+                 _scanProgress.value = null
+@@ -533,7 +533,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
+                     com.xixka.losslesstrim.util.ThumbStore.exportDiagnostics(app)
+                 }
+                 _diagPath.value = file?.absolutePath
+-                    ?: "导出失败（写入失败，可能未授予\"所有文件\"权限）"
++                    ?: "Export failed. Allow “All files” access"
+             } finally {
+                 _exportingDiag.value = false
+             }
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt b/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt
-index ecd8347..f9346f5 100644
+index ecd8347..d2be4e8 100644
 --- a/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt
 @@ -292,12 +292,12 @@ fun VideoThumb(
@@ -316,7 +974,33 @@ index ecd8347..f9346f5 100644
              }
          }
          Spacer(Modifier.height(4.dp))
-@@ -523,12 +523,12 @@ fun VideoPlayerPanel(
+@@ -476,6 +476,25 @@ fun VideoPlayerPanel(
+         }
+     }
+ 
++    var previewRun by remember { mutableStateOf(0) }
++    LaunchedEffect(previewRun) {
++        if (previewRun == 0 || !prepared) return@LaunchedEffect
++        try {
++            player.seekTo((startSec * 1000).toLong(), MediaPlayer.SEEK_CLOSEST)
++            player.start()
++            playing = true
++            kotlinx.coroutines.delay(700)
++            while (playing && player.isPlaying && player.currentPosition < endSec * 1000) {
++                kotlinx.coroutines.delay(100)
++            }
++            if (playing) {
++                player.pause()
++                playing = false
++            }
++        } catch (_: IllegalStateException) {
++        }
++    }
++
+     fun togglePlay() {
+         if (!prepared) return
+         try {
+@@ -523,12 +542,12 @@ fun VideoPlayerPanel(
              }
              if (loadError) {
                  Text(
@@ -331,7 +1015,17 @@ index ecd8347..f9346f5 100644
              } else {
                  // 当前播放位置（精确到毫秒）
                  Text(
-@@ -557,24 +557,24 @@ fun VideoPlayerPanel(
+@@ -545,6 +564,9 @@ fun VideoPlayerPanel(
+         }
+         Spacer(Modifier.height(8.dp))
+         // 五按钮（图标版，播放居中）：上一关键帧 | 设置开始 | 播放/暂停 | 设置结束 | 下一关键帧
++        androidx.compose.material3.TextButton(onClick = { previewRun++ }, enabled = prepared) {
++            androidx.compose.material3.Text("Preview clip (A to B)")
++        }
+         Row(
+             verticalAlignment = Alignment.CenterVertically,
+             horizontalArrangement = Arrangement.spacedBy(6.dp),
+@@ -557,24 +579,24 @@ fun VideoPlayerPanel(
                      doSeek(prev)
                  },
                  enabled = prepared && keyframes.isNotEmpty(),
@@ -342,7 +1036,7 @@ index ecd8347..f9346f5 100644
                  onClick = { onSetStart(posSec) },
                  enabled = prepared,
 -            ) { Icon(Icons.Default.Bookmark, contentDescription = "设置起点") }
-+            ) { Icon(Icons.Default.Bookmark, contentDescription = "Set start") }
++            ) { androidx.compose.material3.Text("A") }
              // ③ 播放/暂停（正中央，主色强调）
              FilledIconButton(onClick = { togglePlay() }, enabled = prepared) {
                  Icon(
@@ -356,11 +1050,11 @@ index ecd8347..f9346f5 100644
                  onClick = { onSetEnd(posSec) },
                  enabled = prepared,
 -            ) { Icon(Icons.Default.BookmarkBorder, contentDescription = "设置终点") }
-+            ) { Icon(Icons.Default.BookmarkBorder, contentDescription = "Set end") }
++            ) { androidx.compose.material3.Text("B") }
              // ⑤ 下一关键帧：只移动播放位置，不改切点
              FilledTonalIconButton(
                  onClick = {
-@@ -583,7 +583,7 @@ fun VideoPlayerPanel(
+@@ -583,7 +605,7 @@ fun VideoPlayerPanel(
                      doSeek(next)
                  },
                  enabled = prepared && keyframes.isNotEmpty(),
@@ -1136,3 +1830,108 @@ index 57cf5a7..6c02f45 100644
                  style = MaterialTheme.typography.labelSmall,
                  color = BlExt.textSecondary,
              )
+diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/ZoomBox.kt b/app/src/main/java/com/xixka/losslesstrim/ui/ZoomBox.kt
+new file mode 100644
+index 0000000..10cebf3
+--- /dev/null
++++ b/app/src/main/java/com/xixka/losslesstrim/ui/ZoomBox.kt
+@@ -0,0 +1,37 @@
++package com.xixka.losslesstrim.ui
++
++import androidx.compose.foundation.horizontalScroll
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.material3.Slider
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.*
++import androidx.compose.ui.Modifier
++
++/** Widens its content 1x to 20x; a separate slider pans, so dragging the handles still works. */
++@Composable
++fun ZoomBox(playhead: Float, content: @Composable () -> Unit) {
++    var zoom by remember { mutableStateOf(1) }
++    var view by remember { mutableStateOf(0f) }
++    val scroll = rememberScrollState()
++    LaunchedEffect(view, zoom, scroll.maxValue) { scroll.scrollTo((view * scroll.maxValue).toInt()) }
++    Column {
++        Row {
++            listOf(1, 4, 10, 20).forEach { z ->
++                TextButton(onClick = {
++                    zoom = z
++                    // centre on the playhead
++                    view = if (z == 1) 0f else ((playhead * z - 0.5f) / (z - 1)).coerceIn(0f, 1f)
++                }) { Text(if (z == zoom) "[${z}x]" else "${z}x") }
++            }
++        }
++        BoxWithConstraints {
++            val width = maxWidth * zoom
++            Box(Modifier.horizontalScroll(scroll, enabled = false)) {
++                Box(Modifier.width(width)) { content() }
++            }
++        }
++        if (zoom > 1) Slider(value = view, onValueChange = { view = it })
++    }
++}
+diff --git a/app/src/main/java/com/xixka/losslesstrim/util/Formats.kt b/app/src/main/java/com/xixka/losslesstrim/util/Formats.kt
+index ba16074..fb7203e 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/util/Formats.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/util/Formats.kt
+@@ -112,19 +112,19 @@ object Formats {
+ 
+     /**
+      * 时间戳（毫秒）→ 相对当前时间的"3 分钟前 / 1 小时前 / 2 天前"等。
+-     * 1 分钟内统一显示"刚刚"。负值/0 视为未知返回"—"。
++     * 1 分钟内统一显示"just now"。负值/0 视为未知返回"—"。
+      */
+     fun timeAgo(timestampMs: Long): String {
+         if (timestampMs <= 0L) return "—"
+         val delta = System.currentTimeMillis() - timestampMs
+-        if (delta < 0) return "刚刚"
++        if (delta < 0) return "just now"
+         val sec = delta / 1000
+-        if (sec < 60) return "刚刚"
++        if (sec < 60) return "just now"
+         val min = sec / 60
+-        if (min < 60) return "$min 分钟前"
++        if (min < 60) return "$min min ago"
+         val hour = min / 60
+-        if (hour < 24) return "$hour 小时前"
++        if (hour < 24) return "$hour h ago"
+         val day = hour / 24
+-        return "$day 天前"
++        return "$day days ago"
+     }
+ }
+diff --git a/app/src/main/java/com/xixka/losslesstrim/util/StorageAccess.kt b/app/src/main/java/com/xixka/losslesstrim/util/StorageAccess.kt
+index 2656fd8..42af486 100644
+--- a/app/src/main/java/com/xixka/losslesstrim/util/StorageAccess.kt
++++ b/app/src/main/java/com/xixka/losslesstrim/util/StorageAccess.kt
+@@ -13,7 +13,7 @@ import androidx.core.content.ContextCompat
+ import java.io.File
+ 
+ /**
+- * "所有文件"权限（All Files Access）+ SAF uri → 直文件路径 换算。
++ * "All files"权限（All Files Access）+ SAF uri → 直文件路径 换算。
+  *
+  * 背景：ffmpeg-kit 的 saf: 协议把 SAF 输出以 "w"（只写）描述符包成 AVIOContext，
+  * `-movflags +faststart` 收尾阶段需要回 seek 移动数据并把 moov 重写到文件头，
+@@ -42,7 +42,7 @@ object StorageAccess {
+         }
+     }
+ 
+-    /** 跳转本应用"所有文件"授权设置页（API 30+） */
++    /** 跳转本应用"All files"授权设置页（API 30+） */
+     fun allFilesAccessIntent(context: Context): Intent = Intent(
+         Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+         Uri.parse("package:${context.packageName}"),
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 534b640..add5472 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -1,4 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">无损批量剪辑</string>
++    <string name="app_name">Lossless batch cutter</string>
+ </resources>
