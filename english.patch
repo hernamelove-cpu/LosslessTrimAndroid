@@ -945,7 +945,7 @@ index 5cd20c7..0f46041 100644
                  _exportingDiag.value = false
              }
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt b/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt
-index ecd8347..d2be4e8 100644
+index ecd8347..0732a23 100644
 --- a/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/Components.kt
 @@ -292,12 +292,12 @@ fun VideoThumb(
@@ -1015,17 +1015,24 @@ index ecd8347..d2be4e8 100644
              } else {
                  // 当前播放位置（精确到毫秒）
                  Text(
-@@ -545,6 +564,9 @@ fun VideoPlayerPanel(
+@@ -545,6 +564,16 @@ fun VideoPlayerPanel(
          }
          Spacer(Modifier.height(8.dp))
          // 五按钮（图标版，播放居中）：上一关键帧 | 设置开始 | 播放/暂停 | 设置结束 | 下一关键帧
++        androidx.compose.material3.TextButton(onClick = {
++            // End is limited to the video length by the caller; start goes last so the playhead lands at 0
++            onSetEnd(1e9)
++            onSetStart(0.0)
++        }) {
++            androidx.compose.material3.Text("Reset A-B")
++        }
 +        androidx.compose.material3.TextButton(onClick = { previewRun++ }, enabled = prepared) {
 +            androidx.compose.material3.Text("Preview clip (A to B)")
 +        }
          Row(
              verticalAlignment = Alignment.CenterVertically,
              horizontalArrangement = Arrangement.spacedBy(6.dp),
-@@ -557,24 +579,24 @@ fun VideoPlayerPanel(
+@@ -557,24 +586,24 @@ fun VideoPlayerPanel(
                      doSeek(prev)
                  },
                  enabled = prepared && keyframes.isNotEmpty(),
@@ -1054,7 +1061,7 @@ index ecd8347..d2be4e8 100644
              // ⑤ 下一关键帧：只移动播放位置，不改切点
              FilledTonalIconButton(
                  onClick = {
-@@ -583,7 +605,7 @@ fun VideoPlayerPanel(
+@@ -583,7 +612,7 @@ fun VideoPlayerPanel(
                      doSeek(next)
                  },
                  enabled = prepared && keyframes.isNotEmpty(),
