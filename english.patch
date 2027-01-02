@@ -1462,16 +1462,22 @@ index 6a6de43..ae5a83d 100644
          )
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/PartsCard.kt b/app/src/main/java/com/xixka/losslesstrim/ui/PartsCard.kt
 new file mode 100644
-index 0000000..192f618
+index 0000000..dbc47f6
 --- /dev/null
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/PartsCard.kt
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,178 @@
 +package com.xixka.losslesstrim.ui
 +
 +import android.content.ContentValues
 +import android.content.Context
 +import android.os.Build
 +import android.os.Environment
++import kotlinx.coroutines.delay
++import androidx.compose.ui.window.Dialog
++import androidx.compose.ui.viewinterop.AndroidView
++import androidx.compose.foundation.layout.aspectRatio
++import android.widget.VideoView
++import android.media.MediaPlayer
 +import android.provider.MediaStore
 +import androidx.compose.foundation.layout.Arrangement
 +import androidx.compose.foundation.layout.Column
@@ -1515,12 +1521,16 @@ index 0000000..192f618
 +                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
 +            )
 +        }
-+        Button(enabled = !busy && end > start, onClick = { parts = parts + (start to end) }) {
-+            Text("Add this part to list")
++        var preview by remember(entry.docUri) { mutableStateOf<Pair<Double, Double>?>(null) }
++        preview?.let { PartPreview(entry, it) { preview = null } }
++        val added = (start to end) in parts
++        Button(enabled = !busy && end > start && !added, onClick = { parts = parts + (start to end) }) {
++            Text(if (added) "Already in list" else "Add this part to list")
 +        }
 +        parts.forEachIndexed { i, p ->
 +            Row(verticalAlignment = Alignment.CenterVertically) {
 +                Text("Part ${i + 1}: ${Formats.clock(p.first)} – ${Formats.clock(p.second)}")
++                TextButton(onClick = { preview = p }) { Text("Play") }
 +                TextButton(enabled = !busy, onClick = { parts = parts.filterIndexed { j, _ -> j != i } }) {
 +                    Text("Remove")
 +                }
@@ -1545,6 +1555,61 @@ index 0000000..192f618
 +            }) { Text("Save all ${parts.size} parts") }
 +        }
 +        if (status.isNotEmpty()) Text(status)
++    }
++}
++
++/** Plays only the chosen part in a pop-up. */
++@Composable
++private fun PartPreview(entry: VideoEntry, part: Pair<Double, Double>, onClose: () -> Unit) {
++    var video by remember { mutableStateOf<VideoView?>(null) }
++    var failed by remember { mutableStateOf(false) }
++
++    fun playFromStart(player: MediaPlayer) {
++        player.seekTo((part.first * 1000).toLong(), MediaPlayer.SEEK_CLOSEST)
++        player.start()
++    }
++    var media by remember { mutableStateOf<MediaPlayer?>(null) }
++
++    LaunchedEffect(video) {
++        while (true) {
++            delay(100)
++            val view = video ?: continue
++            if (view.isPlaying && view.currentPosition >= part.second * 1000) view.pause()
++        }
++    }
++    Dialog(onDismissRequest = onClose) {
++        androidx.compose.material3.Card {
++            Column(Modifier.padding(12.dp)) {
++                AndroidView(
++                    factory = { context ->
++                        VideoView(context).apply {
++                            setOnPreparedListener {
++                                media = it
++                                playFromStart(it)
++                            }
++                            setOnErrorListener { _, _, _ ->
++                                failed = true
++                                true
++                            }
++                            setVideoURI(entry.docUri)
++                            video = this
++                        }
++                    },
++                    onRelease = { it.stopPlayback() },
++                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
++                )
++                Text(
++                    if (failed) "Cannot preview this format (saving still works)"
++                    else "${Formats.clock(part.first)} – ${Formats.clock(part.second)}",
++                )
++                Row {
++                    TextButton(enabled = media != null && !failed, onClick = { media?.let { playFromStart(it) } }) {
++                        Text("Replay")
++                    }
++                    TextButton(onClick = onClose) { Text("Close") }
++                }
++            }
++        }
 +    }
 +}
 +
