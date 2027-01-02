@@ -659,7 +659,7 @@ index c8f5895..9971616 100644
  
      /**
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt b/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
-index 04c4e75..24f20a3 100644
+index 04c4e75..fed2dcf 100644
 --- a/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/AnalysisScreen.kt
 @@ -175,7 +175,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
@@ -685,12 +685,21 @@ index 04c4e75..24f20a3 100644
                  TimelineBar(
                      dur = dur,
                      reqStart = plan.requestedStart,
-@@ -237,13 +238,16 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -237,13 +238,25 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      onDragPoint = { isStart, t -> onDragPoint(isStart, t) },
                      onSeek = { t -> seekReq = (t * 1000).toLong() },
                  )
 +                }
-+                PartsCard(entry, plan.requestedStart, plan.requestedEnd)
++                PartsCard(entry, plan.requestedStart, plan.requestedEnd) { s, e ->
++                    if (settings.mode == TrimMode.HEAD_TAIL) {
++                        headText = fmtSec(s)
++                        tailText = fmtSec((dur - e).coerceIn(0.0, dur))
++                    } else {
++                        startText = Formats.clock(s)
++                        endText = Formats.clock(e)
++                    }
++                    seekReq = (s * 1000).toLong()
++                }
 +                SceneMap(entry, dur, playheadSec) { seekReq = (it * 1000).toLong() }
                  if (settings.mode == TrimMode.HEAD_TAIL) {
                      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -703,7 +712,7 @@ index 04c4e75..24f20a3 100644
                              isError = (Formats.parseSeconds(headText) ?: -1.0) < 0,
                              modifier = Modifier.weight(1f),
                          )
-@@ -251,7 +255,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -251,7 +264,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              value = tailText,
                              onValueChange = { tailText = it },
                              onStep = { d -> tailText = stepSeconds(Formats.parseSeconds(tailText), d) },
@@ -712,7 +721,7 @@ index 04c4e75..24f20a3 100644
                              isError = (Formats.parseSeconds(tailText) ?: -1.0) < 0,
                              modifier = Modifier.weight(1f),
                          )
-@@ -262,7 +266,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -262,7 +275,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              value = startText,
                              // 分:秒口径同样取整：滤掉小数点，保留 -1/冒号语法
                              onValueChange = { startText = it.filter { c -> c != '.' } },
@@ -721,7 +730,7 @@ index 04c4e75..24f20a3 100644
                              singleLine = true,
                              isError = Formats.parseTime(startText) == null || start >= end,
                              modifier = Modifier.weight(1f),
-@@ -270,7 +274,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -270,7 +283,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                          OutlinedTextField(
                              value = endText,
                              onValueChange = { endText = it.filter { c -> c != '.' } },
@@ -730,7 +739,7 @@ index 04c4e75..24f20a3 100644
                              singleLine = true,
                              isError = Formats.parseTime(endText) == null || start >= end,
                              modifier = Modifier.weight(1f),
-@@ -298,48 +302,18 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -298,48 +311,18 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      }
                      val dS = plan.actualStart - plan.requestedStart
                      val dE = plan.actualEnd - plan.requestedEnd
@@ -783,7 +792,7 @@ index 04c4e75..24f20a3 100644
                                  }
                              },
                              style = MaterialTheme.typography.labelSmall,
-@@ -348,7 +322,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -348,7 +331,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      }
                  } else {
                      Text(
@@ -792,7 +801,7 @@ index 04c4e75..24f20a3 100644
                          style = MaterialTheme.typography.bodySmall,
                          color = MaterialTheme.colorScheme.error,
                      )
-@@ -357,8 +331,8 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -357,8 +340,8 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
  
              // ---------- 轨道 ----------
              SectionCard(
@@ -803,7 +812,7 @@ index 04c4e75..24f20a3 100644
              ) {
                  entry.probe.streams.forEach { s ->
                      val kept = s.index !in dropped
-@@ -404,20 +378,20 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -404,20 +387,20 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              // 第二行：标题/比特率/采样率等扩展属性（有则展示，无则不占行）
                              val extras = buildList {
                                  // 源文件里被标 default 的轨（未手动选默认时的跟随对象）
@@ -830,7 +839,7 @@ index 04c4e75..24f20a3 100644
                                  }
                              }
                              if (extras.isNotEmpty()) {
-@@ -429,7 +403,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -429,7 +412,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                              }
                              if (s.isCover) {
                                  Text(
@@ -839,7 +848,7 @@ index 04c4e75..24f20a3 100644
                                      style = MaterialTheme.typography.labelSmall,
                                      color = BlExt.textSecondary,
                                  )
-@@ -462,7 +436,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -462,7 +445,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                                      },
                                  )
                                  Text(
@@ -848,7 +857,7 @@ index 04c4e75..24f20a3 100644
                                      style = MaterialTheme.typography.labelSmall,
                                      color = if (isDefault) MaterialTheme.colorScheme.secondary else BlExt.textSecondary,
                                  )
-@@ -472,7 +446,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -472,7 +455,7 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                  }
                  if (dropped.isNotEmpty()) {
                      Text(
@@ -857,7 +866,7 @@ index 04c4e75..24f20a3 100644
                          style = MaterialTheme.typography.labelSmall,
                          color = MaterialTheme.colorScheme.error,
                      )
-@@ -515,12 +489,12 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -515,12 +498,12 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      },
                      enabled = plan.ok && (settings.mode == TrimMode.HEAD_TAIL || intervalValid),
                      modifier = Modifier.weight(1f),
@@ -872,7 +881,7 @@ index 04c4e75..24f20a3 100644
                  }
              }
              // 目录模式下：把本片的剪辑参数（含丢弃轨道）应用到全部视频
-@@ -544,9 +518,9 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
+@@ -544,9 +527,9 @@ fun AnalysisScreen(vm: AppViewModel, entry: VideoEntry, onClose: () -> Unit) {
                      },
                      modifier = Modifier.fillMaxWidth(),
                      enabled = plan.ok && (settings.mode == TrimMode.HEAD_TAIL || intervalValid),
@@ -884,7 +893,7 @@ index 04c4e75..24f20a3 100644
                      style = MaterialTheme.typography.labelSmall,
                      color = BlExt.textSecondary,
                  )
-@@ -593,8 +567,8 @@ private fun SecondsStepperField(
+@@ -593,8 +576,8 @@ private fun SecondsStepperField(
                  Modifier.width(28.dp),
                  horizontalAlignment = Alignment.CenterHorizontally,
              ) {
@@ -895,7 +904,7 @@ index 04c4e75..24f20a3 100644
              }
          },
          modifier = modifier,
-@@ -805,7 +779,7 @@ fun TimelineBar(
+@@ -805,7 +788,7 @@ fun TimelineBar(
                      paint.color = android.graphics.Color.WHITE
                      paint.isFakeBoldText = true
                      drawContext.canvas.nativeCanvas.drawText(
@@ -904,7 +913,7 @@ index 04c4e75..24f20a3 100644
                          (rs + re) / 2f, cy, paint,
                      )
                      paint.isFakeBoldText = false
-@@ -850,7 +824,7 @@ fun TimelineBar(
+@@ -850,7 +833,7 @@ fun TimelineBar(
                  color = BlExt.textPrimary,
              )
              Text(
@@ -913,7 +922,7 @@ index 04c4e75..24f20a3 100644
                  style = MaterialTheme.typography.labelSmall,
                  color = BlExt.textSecondary,
              )
-@@ -874,7 +848,7 @@ private fun ThumbPendingPlaceholder(label: String, modifier: Modifier = Modifier
+@@ -874,7 +857,7 @@ private fun ThumbPendingPlaceholder(label: String, modifier: Modifier = Modifier
                  .background(BlSurfaceVariant),
              contentAlignment = Alignment.Center,
          ) {
@@ -1162,19 +1171,49 @@ index ecd8347..222e185 100644
      }
  }
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/HomeScreen.kt b/app/src/main/java/com/xixka/losslesstrim/ui/HomeScreen.kt
-index 6a6de43..ae5a83d 100644
+index 6a6de43..eaa7bc9 100644
 --- a/app/src/main/java/com/xixka/losslesstrim/ui/HomeScreen.kt
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/HomeScreen.kt
-@@ -97,7 +97,7 @@ fun HomeScreen(
+@@ -1,5 +1,12 @@
+ package com.xixka.losslesstrim.ui
+ 
++import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.draw.clip
++import androidx.compose.material.icons.filled.Close
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.background
++import androidx.activity.compose.BackHandler
+ import android.Manifest
+ import android.content.pm.PackageManager
+ import android.os.Build
+@@ -96,8 +103,24 @@ fun HomeScreen(
+     var afterPermAction by remember { mutableStateOf<(() -> Unit)?>(null) }
  
      val isSingle = vm.isSingleFile
++    var showExit by remember { mutableStateOf(false) }
++    BackHandler { showExit = true }
++    if (showExit) {
++        AlertDialog(
++            onDismissRequest = { showExit = false },
++            title = { Text("Exit the app?") },
++            confirmButton = {
++                androidx.compose.material3.TextButton(onClick = {
++                    (context as? android.app.Activity)?.finish()
++                }) { Text("Yes") }
++            },
++            dismissButton = {
++                androidx.compose.material3.TextButton(onClick = { showExit = false }) { Text("No") }
++            },
++        )
++    }
  
 -    // SAF 数据通道已移除：选文件夹/单文件前必须先有"所有文件"权限，
 +    // SAF 数据通道已移除：选文件夹/单文件前必须先有"All files"权限，
      // 否则扫描/探测/转码都无法直路径读写——入口处直接拦截引导授权
      fun launchPicker(pick: () -> Unit) {
          if (StorageAccess.hasAllFilesAccess(context)) {
-@@ -114,7 +114,7 @@ fun HomeScreen(
+@@ -114,7 +137,7 @@ fun HomeScreen(
              // 已有队列在跑：跳转去看进度，而不是静默丢弃本次点击
              onStartProcessing()
          } else {
@@ -1183,7 +1222,7 @@ index 6a6de43..ae5a83d 100644
          }
      }
  
-@@ -133,7 +133,7 @@ fun HomeScreen(
+@@ -133,7 +156,7 @@ fun HomeScreen(
          val act = afterPermAction
          afterPermAction = null
          // SAF 回退已移除：无权限时直路径读写直接失败，如实提示（M4）
@@ -1192,7 +1231,7 @@ index 6a6de43..ae5a83d 100644
          act?.invoke()
      }
  
-@@ -165,11 +165,11 @@ fun HomeScreen(
+@@ -165,11 +188,11 @@ fun HomeScreen(
              return
          }
          if (statuses.isEmpty()) {
@@ -1206,12 +1245,22 @@ index 6a6de43..ae5a83d 100644
              return
          }
          // 直接文件读写优先：SAF(saf:)只写描述符上 faststart 收尾回移不可靠，
-@@ -214,18 +214,18 @@ fun HomeScreen(
+@@ -214,18 +237,31 @@ fun HomeScreen(
          snackbarHost = { SnackbarHost(snackbar) },
          topBar = {
              TopAppBar(
 -                title = { Text("无损批量剪辑", style = MaterialTheme.typography.titleLarge) },
-+                title = { Text("Lossless batch cutter", style = MaterialTheme.typography.titleLarge) },
++                title = {
++                    Text(
++                        "✂ Lossless Cutter",
++                        style = MaterialTheme.typography.headlineSmall.copy(
++                            brush = Brush.horizontalGradient(
++                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary),
++                            ),
++                            fontWeight = FontWeight.ExtraBold,
++                        ),
++                    )
++                },
                  colors = TopAppBarDefaults.topAppBarColors(
                      containerColor = MaterialTheme.colorScheme.background
                  ),
@@ -1225,10 +1274,13 @@ index 6a6de43..ae5a83d 100644
                      IconButton(onClick = onOpenSettings) {
 -                        Icon(Icons.Default.Settings, contentDescription = "设置")
 +                        Icon(Icons.Default.Settings, contentDescription = "Settings")
++                    }
++                    IconButton(onClick = { showExit = true }) {
++                        Icon(Icons.Default.Close, contentDescription = "Exit")
                      }
                  },
              )
-@@ -257,7 +257,7 @@ fun HomeScreen(
+@@ -257,7 +293,7 @@ fun HomeScreen(
                              )
                              Spacer(Modifier.width(6.dp))
                              Text(
@@ -1237,7 +1289,7 @@ index 6a6de43..ae5a83d 100644
                                  maxLines = 1,
                              )
                          }
-@@ -265,7 +265,7 @@ fun HomeScreen(
+@@ -265,7 +301,7 @@ fun HomeScreen(
                          // 离开后结果页就没有任何入口了，这里补直达入口
                          if (queueUi is QueueUi.Finished && !TrimController.running) {
                              Spacer(Modifier.width(8.dp))
@@ -1246,7 +1298,7 @@ index 6a6de43..ae5a83d 100644
                          }
                      }
                  }
-@@ -288,12 +288,12 @@ fun HomeScreen(
+@@ -288,12 +324,12 @@ fun HomeScreen(
                  FilterChip(
                      selected = settings.mode == TrimMode.HEAD_TAIL,
                      onClick = { vm.updateSettings { it.copy(mode = TrimMode.HEAD_TAIL) } },
@@ -1261,7 +1313,7 @@ index 6a6de43..ae5a83d 100644
                  )
              }
  
-@@ -307,12 +307,12 @@ fun HomeScreen(
+@@ -307,12 +343,12 @@ fun HomeScreen(
                      verticalArrangement = Arrangement.Center,
                  ) {
                      EmptyState(
@@ -1278,7 +1330,7 @@ index 6a6de43..ae5a83d 100644
                          onButton2Click = { launchPicker { singleLauncher.launch(arrayOf("video/*")) } },
                      )
                  }
-@@ -324,7 +324,7 @@ fun HomeScreen(
+@@ -324,7 +360,7 @@ fun HomeScreen(
                      verticalAlignment = Alignment.CenterVertically,
                  ) {
                      Text(
@@ -1287,7 +1339,7 @@ index 6a6de43..ae5a83d 100644
                          style = MaterialTheme.typography.labelMedium,
                          color = BlExt.textSecondary,
                          modifier = Modifier.weight(1f),
-@@ -334,14 +334,14 @@ fun HomeScreen(
+@@ -334,14 +370,14 @@ fun HomeScreen(
                              if (isSingle) singleLauncher.launch(arrayOf("video/*"))
                              else folderLauncher.launch(null)
                          }
@@ -1306,7 +1358,7 @@ index 6a6de43..ae5a83d 100644
                          style = MaterialTheme.typography.labelSmall,
                          color = BlExt.warning,
                          modifier = Modifier
-@@ -368,9 +368,9 @@ fun HomeScreen(
+@@ -368,9 +404,9 @@ fun HomeScreen(
                              Spacer(Modifier.padding(6.dp))
                              Text(
                                  if (p != null && p.total > 0) {
@@ -1318,7 +1370,68 @@ index 6a6de43..ae5a83d 100644
                                  },
                                  style = MaterialTheme.typography.bodySmall,
                                  color = BlExt.textSecondary,
-@@ -464,29 +464,29 @@ fun HomeScreen(
+@@ -394,28 +430,28 @@ fun HomeScreen(
+                         }
+                     }
+                 }
+-                OutlinedCard(
+-                    modifier = Modifier
+-                        .fillMaxWidth()
+-                        .padding(horizontal = 16.dp)
+-                        .weight(1f),
+-                    shape = MaterialTheme.shapes.medium,
+-                    colors = CardDefaults.outlinedCardColors(
+-                        containerColor = MaterialTheme.colorScheme.surface
+-                    ),
+-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+-                ) {
+-                    LazyColumn(
++                LazyColumn(
++                        modifier = Modifier.fillMaxWidth().weight(1f),
+                         state = listState,
+-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
++                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
++                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                     ) {
+                         itemsIndexed(statuses, key = { _, s -> s.entry.docUri.toString() }) { _, st ->
+                             val e = st.entry
+                             Row(
+                                 Modifier
+                                     .fillMaxWidth()
++                                    .clip(RoundedCornerShape(24.dp))
++                                    .background(
++                                        Brush.linearGradient(
++                                            listOf(
++                                                MaterialTheme.colorScheme.primaryContainer,
++                                                MaterialTheme.colorScheme.tertiaryContainer,
++                                            ),
++                                        ),
++                                    )
+                                     .clickable(enabled = e.probe.probeOk) { onOpenAnalysis(e) }
+-                                    .padding(vertical = 10.dp),
++                                    .padding(14.dp),
+                                 verticalAlignment = Alignment.CenterVertically,
+                             ) {
+                                 // 列表缩略图固定抽首帧（timeMs=0）：第 0 帧必是关键帧，
+@@ -429,7 +465,7 @@ fun HomeScreen(
+                                     Text(
+                                         e.name,
+                                         style = MaterialTheme.typography.titleMedium,
+-                                        maxLines = 1,
++                                        maxLines = 2,
+                                         overflow = TextOverflow.Ellipsis,
+                                     )
+                                     Text(
+@@ -453,7 +489,7 @@ fun HomeScreen(
+                                         },
+                                         style = MaterialTheme.typography.bodySmall,
+                                         color = BlExt.textSecondary,
+-                                        maxLines = 1,
++                                        maxLines = 2,
+                                     )
+                                     // 标记文字按当前模式重新计算（切换模式即刷新）
+                                     val modeCustomized = if (settings.mode == TrimMode.HEAD_TAIL) {
+@@ -464,29 +500,29 @@ fun HomeScreen(
                                      val hasDropped = st.override?.droppedStreams?.isNotEmpty() == true
                                      when {
                                          !e.probe.probeOk -> Text(
@@ -1354,7 +1467,7 @@ index 6a6de43..ae5a83d 100644
                                              style = MaterialTheme.typography.bodySmall,
                                              color = BlExt.warning,
                                          )
-@@ -495,10 +495,10 @@ fun HomeScreen(
+@@ -495,10 +531,10 @@ fun HomeScreen(
                                          Text(
                                              "⚙ " + when {
                                                  modeCustomized && settings.mode == TrimMode.HEAD_TAIL ->
@@ -1368,7 +1481,26 @@ index 6a6de43..ae5a83d 100644
                                              },
                                              style = MaterialTheme.typography.labelSmall,
                                              color = MaterialTheme.colorScheme.secondary,
-@@ -518,23 +518,23 @@ fun HomeScreen(
+@@ -506,10 +542,16 @@ fun HomeScreen(
+                                     }
+                                 }
+                             }
+-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
++                        }
++                        item {
++                            Text(
++                                "👆 Tap a video to watch it and pick your scenes",
++                                modifier = Modifier.fillMaxWidth().padding(24.dp),
++                                textAlign = TextAlign.Center,
++                                color = BlExt.textSecondary,
++                            )
+                         }
+                     }
+-                }
+             }
+         }
+     }
+@@ -518,23 +560,23 @@ fun HomeScreen(
      if (showConfirm) {
          val modeLabel = if (settings.mode == TrimMode.HEAD_TAIL) {
              val customized = statuses.count { it.override?.headSec != null || it.override?.tailSec != null }
@@ -1398,7 +1530,7 @@ index 6a6de43..ae5a83d 100644
                          }
                          spaceWarning?.let { append("\n⚠ $it") }
                      },
-@@ -548,7 +548,7 @@ fun HomeScreen(
+@@ -548,7 +590,7 @@ fun HomeScreen(
                      startInternal()
                  }) {
                      Text(
@@ -1407,7 +1539,7 @@ index 6a6de43..ae5a83d 100644
                          color = if (settings.overwrite) MaterialTheme.colorScheme.error
                          else MaterialTheme.colorScheme.secondary,
                          fontWeight = FontWeight.SemiBold,
-@@ -556,22 +556,22 @@ fun HomeScreen(
+@@ -556,22 +598,22 @@ fun HomeScreen(
                  }
              },
              dismissButton = {
@@ -1437,7 +1569,7 @@ index 6a6de43..ae5a83d 100644
                      style = MaterialTheme.typography.bodyMedium,
                  )
              },
-@@ -581,11 +581,11 @@ fun HomeScreen(
+@@ -581,11 +623,11 @@ fun HomeScreen(
                      try {
                          context.startActivity(StorageAccess.allFilesAccessIntent(context))
                      } catch (_: Exception) {
@@ -1451,7 +1583,7 @@ index 6a6de43..ae5a83d 100644
                          color = MaterialTheme.colorScheme.secondary,
                          fontWeight = FontWeight.SemiBold,
                      )
-@@ -593,7 +593,7 @@ fun HomeScreen(
+@@ -593,7 +635,7 @@ fun HomeScreen(
              },
              dismissButton = {
                  androidx.compose.material3.TextButton(onClick = { showAllFilesDialog = false }) {
@@ -1462,12 +1594,13 @@ index 6a6de43..ae5a83d 100644
          )
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/PartsCard.kt b/app/src/main/java/com/xixka/losslesstrim/ui/PartsCard.kt
 new file mode 100644
-index 0000000..dbc47f6
+index 0000000..7d5a7e0
 --- /dev/null
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/PartsCard.kt
-@@ -0,0 +1,178 @@
+@@ -0,0 +1,201 @@
 +package com.xixka.losslesstrim.ui
 +
++import androidx.compose.foundation.clickable
 +import android.content.ContentValues
 +import android.content.Context
 +import android.os.Build
@@ -1505,7 +1638,7 @@ index 0000000..dbc47f6
 +
 +/** Collects several parts of one video and saves each as its own file, without re-encoding. */
 +@Composable
-+fun PartsCard(entry: VideoEntry, start: Double, end: Double) {
++fun PartsCard(entry: VideoEntry, start: Double, end: Double, onLoad: (Double, Double) -> Unit) {
 +    val context = LocalContext.current
 +    val scope = rememberCoroutineScope()
 +    var parts by remember(entry.docUri) { mutableStateOf(listOf<Pair<Double, Double>>()) }
@@ -1523,15 +1656,37 @@ index 0000000..dbc47f6
 +        }
 +        var preview by remember(entry.docUri) { mutableStateOf<Pair<Double, Double>?>(null) }
 +        preview?.let { PartPreview(entry, it) { preview = null } }
++        var editing by remember(entry.docUri) { mutableStateOf(-1) }
 +        val added = (start to end) in parts
-+        Button(enabled = !busy && end > start && !added, onClick = { parts = parts + (start to end) }) {
-+            Text(if (added) "Already in list" else "Add this part to list")
++        Button(
++            enabled = !busy && end > start && (editing >= 0 || !added),
++            onClick = {
++                val part = start to end
++                parts = if (editing >= 0) parts.mapIndexed { j, old -> if (j == editing) part else old } else parts + part
++                editing = -1
++            },
++        ) {
++            Text(
++                if (editing >= 0) "Update part ${editing + 1}"
++                else if (added) "Already in list" else "Add this part to list",
++            )
 +        }
++        if (editing >= 0) TextButton(onClick = { editing = -1 }) { Text("Cancel editing") }
 +        parts.forEachIndexed { i, p ->
 +            Row(verticalAlignment = Alignment.CenterVertically) {
-+                Text("Part ${i + 1}: ${Formats.clock(p.first)} – ${Formats.clock(p.second)}")
++                Text(
++                    (if (i == editing) "✎ " else "") +
++                        "Part ${i + 1}: ${Formats.clock(p.first)} – ${Formats.clock(p.second)}",
++                    modifier = Modifier.clickable(enabled = !busy) {
++                        editing = i
++                        onLoad(p.first, p.second)
++                    }.padding(vertical = 12.dp),
++                )
 +                TextButton(onClick = { preview = p }) { Text("Play") }
-+                TextButton(enabled = !busy, onClick = { parts = parts.filterIndexed { j, _ -> j != i } }) {
++                TextButton(enabled = !busy, onClick = {
++                    editing = -1
++                    parts = parts.filterIndexed { j, _ -> j != i }
++                }) {
 +                    Text("Remove")
 +                }
 +            }
