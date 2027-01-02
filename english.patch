@@ -1632,10 +1632,10 @@ index 6a6de43..eaa7bc9 100644
          )
 diff --git a/app/src/main/java/com/xixka/losslesstrim/ui/PartsCard.kt b/app/src/main/java/com/xixka/losslesstrim/ui/PartsCard.kt
 new file mode 100644
-index 0000000..f6ff747
+index 0000000..1b34274
 --- /dev/null
 +++ b/app/src/main/java/com/xixka/losslesstrim/ui/PartsCard.kt
-@@ -0,0 +1,305 @@
+@@ -0,0 +1,360 @@
 +package com.xixka.losslesstrim.ui
 +
 +import java.util.concurrent.CountDownLatch
@@ -1733,22 +1733,28 @@ index 0000000..f6ff747
 +            )
 +        }
 +        if (editing >= 0) TextButton(onClick = { editing = -1 }) { Text("Cancel editing") }
++        fun move(from: Int, to: Int) {
++            editing = -1
++            parts = parts.toMutableList().apply { add(to, removeAt(from)) }
++        }
 +        parts.forEachIndexed { i, p ->
-+            Row(verticalAlignment = Alignment.CenterVertically) {
++            Column {
 +                Text(
 +                    (if (i == editing) "✎ " else "") +
 +                        "Part ${i + 1}: ${Formats.clock(p.first)} – ${Formats.clock(p.second)}",
-+                    modifier = Modifier.clickable(enabled = !busy) {
++                    modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) {
 +                        editing = i
 +                        onLoad(p.first, p.second)
-+                    }.padding(vertical = 12.dp),
++                    }.padding(top = 12.dp),
 +                )
-+                TextButton(onClick = { preview = p }) { Text("Play") }
-+                TextButton(enabled = !busy, onClick = {
-+                    editing = -1
-+                    parts = parts.filterIndexed { j, _ -> j != i }
-+                }) {
-+                    Text("Remove")
++                Row(verticalAlignment = Alignment.CenterVertically) {
++                    TextButton(onClick = { preview = p }) { Text("Play") }
++                    TextButton(enabled = !busy && i > 0, onClick = { move(i, i - 1) }) { Text("▲ Up") }
++                    TextButton(enabled = !busy && i < parts.lastIndex, onClick = { move(i, i + 1) }) { Text("▼ Down") }
++                    TextButton(enabled = !busy, onClick = {
++                        editing = -1
++                        parts = parts.filterIndexed { j, _ -> j != i }
++                    }) { Text("Remove") }
 +                }
 +            }
 +        }
@@ -1778,7 +1784,7 @@ index 0000000..f6ff747
 +                        runCatching {
 +                            withContext(Dispatchers.IO) {
 +                                savePart(
-+                                    context, entry, i + 1, p, folder,
++                                    context, entry, i + 1, listOf(p), folder,
 +                                    cancelled = { cancelled },
 +                                    onSession = { sessionId = it },
 +                                    onProgress = { progress = (i + it) / list.size },
@@ -1793,6 +1799,30 @@ index 0000000..f6ff747
 +                    busy = false
 +                }
 +            }) { Text("Save all ${parts.size} parts") }
++        }
++        if (parts.size > 1) {
++            Button(enabled = !busy, onClick = {
++                busy = true
++                cancelled = false
++                progress = 0f
++                scope.launch {
++                    val list = parts
++                    status = "Joining ${list.size} parts… stay on this screen"
++                    runCatching {
++                        withContext(Dispatchers.IO) {
++                            savePart(
++                                context, entry, 0, list, folder,
++                                cancelled = { cancelled },
++                                onSession = { sessionId = it },
++                                onProgress = { progress = it },
++                            )
++                        }
++                    }
++                        .onSuccess { status = "Saved joined video to $folderName" }
++                        .onFailure { status = if (cancelled) "Cancelled" else "${it.message}" }
++                    busy = false
++                }
++            }) { Text("Join ${parts.size} parts into one video") }
 +        }
 +        if (busy) {
 +            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
@@ -1865,38 +1895,61 @@ index 0000000..f6ff747
 +    context: Context,
 +    entry: VideoEntry,
 +    number: Int,
-+    part: Pair<Double, Double>,
++    parts: List<Pair<Double, Double>>,
 +    folder: Uri?,
 +    cancelled: () -> Boolean,
 +    onSession: (Long) -> Unit,
 +    onProgress: (Float) -> Unit,
 +) {
 +    val ext = entry.name.substringAfterLast('.', "mkv").lowercase()
-+    val name = "${entry.name.substringBeforeLast('.')}_part${number}_${System.currentTimeMillis()}.$ext"
-+    val temp = File(context.getExternalFilesDir(null) ?: context.cacheDir, "part.$ext")
++    val label = if (parts.size > 1) "joined" else "part$number"
++    val name = "${entry.name.substringBeforeLast('.')}_${label}_${System.currentTimeMillis()}.$ext"
++    val work = context.getExternalFilesDir(null) ?: context.cacheDir
++    val temp = File(work, "part.$ext")
++    val pieces = parts.indices.map { File(work, "piece$it.$ext") }
++    val listFile = File(work, "pieces.txt")
 +    val resolver = context.contentResolver
 +    var output: Uri? = null
 +    var finished = false
 +    try {
 +        val input = entry.filePath ?: FFmpegKitConfig.getSafParameterForRead(context, entry.docUri)
-+        val length = part.second - part.first
-+        val done = CountDownLatch(1)
++
++        fun run(args: Array<String>, onTime: (Double) -> Unit) {
++            check(!cancelled()) { "Cancelled" }
++            val done = CountDownLatch(1)
++            val session = FFmpegKit.executeWithArgumentsAsync(
++                args, { done.countDown() }, null, { stats -> onTime(stats.time.toDouble() / 1000.0) },
++            )
++            onSession(session.sessionId)
++            if (cancelled()) FFmpegKit.cancel(session.sessionId)
++            done.await()
++            check(ReturnCode.isSuccess(session.returnCode)) { "The video could not be cut" }
++        }
++
 +        // First half of the bar is cutting, second half is copying into the folder
-+        val session = FFmpegKit.executeWithArgumentsAsync(
-+            arrayOf(
-+                "-y", "-ss", String.format(Locale.US, "%.3f", part.first), "-i", input,
-+                "-t", String.format(Locale.US, "%.3f", length),
-+                "-map", "0:v?", "-map", "0:a?", "-map", "0:s?",
-+                "-c", "copy", "-avoid_negative_ts", "make_zero", temp.absolutePath,
-+            ),
-+            { done.countDown() },
-+            null,
-+            { stats -> onProgress((stats.time.toDouble() / 1000.0 / length).toFloat().coerceIn(0f, 1f) / 2f) },
-+        )
-+        onSession(session.sessionId)
-+        if (cancelled()) FFmpegKit.cancel(session.sessionId)
-+        done.await()
-+        check(ReturnCode.isSuccess(session.returnCode)) { "Part $number could not be cut" }
++        parts.forEachIndexed { i, part ->
++            val length = part.second - part.first
++            val out = if (parts.size > 1) pieces[i] else temp
++            run(
++                arrayOf(
++                    "-y", "-ss", String.format(Locale.US, "%.3f", part.first), "-i",
++                    // A content address can only be opened once, so ask for a new one each time
++                    if (i == 0) input else entry.filePath ?: FFmpegKitConfig.getSafParameterForRead(context, entry.docUri),
++                    "-t", String.format(Locale.US, "%.3f", length),
++                    "-map", "0:v?", "-map", "0:a?", "-map", "0:s?",
++                    "-c", "copy", "-avoid_negative_ts", "make_zero", out.absolutePath,
++                ),
++            ) { onProgress((i + (it / length).toFloat().coerceIn(0f, 1f)) / parts.size / 2f) }
++        }
++        if (parts.size > 1) {
++            listFile.writeText(pieces.joinToString("") { "file '${it.absolutePath}'\n" })
++            run(
++                arrayOf(
++                    "-y", "-f", "concat", "-safe", "0", "-i", listFile.absolutePath,
++                    "-map", "0", "-c", "copy", temp.absolutePath,
++                ),
++            ) {}
++        }
 +        val mime = if (ext == "mkv") "video/x-matroska" else "video/mp4"
 +        val target = if (folder != null) {
 +            val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
@@ -1931,6 +1984,8 @@ index 0000000..f6ff747
 +        finished = true
 +    } finally {
 +        temp.delete()
++        pieces.forEach { it.delete() }
++        listFile.delete()
 +        // Do not leave a half-written clip behind
 +        val partial = output
 +        if (!finished && partial != null) {
